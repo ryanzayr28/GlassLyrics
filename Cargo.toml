@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core"]
+members = ["crates/core", "crates/library"]
 # "src-tauri" is added in Phase 1b once the Tauri shell is written.
 
 [profile.release]
