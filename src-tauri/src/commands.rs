@@ -57,6 +57,17 @@ pub async fn save_settings(app: AppHandle, st: State<'_, AppState>, mut settings
 
 #[tauri::command]
 pub async fn player_open(app: AppHandle, st: State<'_, AppState>, paths: Vec<String>, autoplay: bool) -> Res<library::TrackInfo> {
+    // Opening a file means the user wants the built-in player.
+    if playback::is_system_source(&app) {
+        {
+            let mut s = st.settings.lock().unwrap();
+            s.general.source = "local".into();
+        }
+        playback::switch_source(&app, "local");
+        let snapshot = st.settings.lock().unwrap().clone();
+        st.save_settings();
+        let _ = app.emit("settings-changed", snapshot);
+    }
     let items: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| library::is_audio(p)).collect();
     if items.is_empty() {
         return Err("No supported audio files (MP3, FLAC, WAV, M4A, OGG).".into());
@@ -88,17 +99,31 @@ pub fn player_toggle(app: AppHandle) {
 
 #[tauri::command]
 pub fn player_pause(app: AppHandle, st: State<AppState>) {
+    if playback::is_system_source(&app) {
+        if st.sys.latest().map(|s| s.playing).unwrap_or(false) {
+            st.sys.control(glasslyrics_sysmedia::Control::TogglePlay);
+        }
+        return;
+    }
     st.audio.pause();
     playback::emit_player_state(&app);
 }
 
 #[tauri::command]
 pub async fn player_next(app: AppHandle) -> Res<()> {
+    if playback::is_system_source(&app) {
+        app.state::<AppState>().sys.control(glasslyrics_sysmedia::Control::Next);
+        return Ok(());
+    }
     playback::advance(&app, 1).await
 }
 
 #[tauri::command]
 pub async fn player_prev(app: AppHandle, st: State<'_, AppState>) -> Res<()> {
+    if playback::is_system_source(&app) {
+        st.sys.control(glasslyrics_sysmedia::Control::Previous);
+        return Ok(());
+    }
     // Standard behaviour: restart the track if more than 3 s in, otherwise go back.
     if st.audio.snapshot().position_ms > 3000 {
         return player_seek(app, st, 0);
@@ -108,6 +133,9 @@ pub async fn player_prev(app: AppHandle, st: State<'_, AppState>) -> Res<()> {
 
 #[tauri::command]
 pub fn player_seek(app: AppHandle, st: State<AppState>, ms: u64) -> Res<()> {
+    if playback::is_system_source(&app) {
+        return Err("Seeking is not available when following another app. Seek in that app instead.".into());
+    }
     st.audio.seek_ms(ms)?;
     playback::emit_player_state(&app);
     Ok(())

@@ -54,6 +54,10 @@ fn main() {
                 });
             });
 
+            let h = handle.clone();
+            let sys = glasslyrics_sysmedia::SysMedia::spawn(move |snap, track_changed| playback::sys_changed(&h, snap, track_changed));
+            let start_in_system = settings.general.source == "system";
+
             let launch_minimized = settings.general.launch_minimized || std::env::args().any(|a| a == "--minimized");
             let float_backdrop = settings.window.backdrop.clone();
             let reopen_float = settings.window.visible;
@@ -64,6 +68,7 @@ fn main() {
                 engine: RwLock::new(engine),
                 cache,
                 audio,
+                sys,
                 queue: Mutex::new(Queue::default()),
                 track: Mutex::new(None),
                 artwork: Mutex::new(None),
@@ -71,6 +76,9 @@ fn main() {
                 generation: AtomicU64::new(0),
             });
 
+            if start_in_system {
+                app.state::<AppState>().sys.set_enabled(true);
+            }
             shell::apply_backdrops(&handle, &float_backdrop);
             shell::restore_float_geometry(&handle);
             shell::setup_tray(&handle)?;
@@ -120,6 +128,7 @@ fn main() {
         if let RunEvent::Exit = event {
             let st = app.state::<AppState>();
             st.audio.stop();
+            st.sys.shutdown();
             st.save_settings();
         }
     });

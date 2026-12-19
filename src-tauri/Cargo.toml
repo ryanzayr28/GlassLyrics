@@ -21,3 +21,7 @@ tokio = { version = "1", features = ["sync"] }
 glasslyrics-core = { path = "../crates/core" }
 glasslyrics-library = { path = "../crates/library" }
 glasslyrics-audio = { path = "../crates/audio" }
+glasslyrics-sysmedia = { path = "../crates/sysmedia" }
+
+[target.'cfg(windows)'.dependencies]
+glasslyrics-sysmedia = { path = "../crates/sysmedia", features = ["winrt"] }

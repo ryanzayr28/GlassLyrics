@@ -1,0 +1,224 @@
+//! "System media" source: follows whatever app Windows reports as currently playing
+//! (Spotify desktop, browsers, other players) through the system media transport controls.
+//! It reads only title/artist/album/position/duration; it never touches the other app's audio or API.
+//!
+//! The thread is idle (blocked, zero CPU) unless the source is enabled; when enabled it polls once per second.
+
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[cfg(feature = "winrt")]
+mod win;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaSnapshot {
+    pub app_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub playing: bool,
+    /// Position at the moment `captured` was taken (already corrected for the session's update age).
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+    pub captured: Instant,
+}
+
+impl MediaSnapshot {
+    /// Current position, extrapolated while playing and clamped to the duration.
+    pub fn position_at(&self, now: Instant) -> u64 {
+        let mut p = self.position_ms;
+        if self.playing {
+            p += now.saturating_duration_since(self.captured).as_millis() as u64;
+        }
+        match self.duration_ms {
+            Some(d) if d > 0 => p.min(d),
+            _ => p,
+        }
+    }
+}
+
+/// Same song? (Position/status changes do not count.)
+pub fn same_track(a: &MediaSnapshot, b: &MediaSnapshot) -> bool {
+    a.app_id == b.app_id && a.title == b.title && a.artist == b.artist
+}
+
+/// Windows reports the position as of `LastUpdatedTime`; bring it up to date while playing.
+pub fn adjust_for_age(position_ms: i64, age_ms: i64, playing: bool, duration_ms: Option<u64>) -> u64 {
+    let mut p = position_ms.max(0);
+    if playing {
+        // Ignore absurd ages (apps that never refresh the timestamp report 0 or very old values).
+        if (0..=6 * 3600 * 1000).contains(&age_ms) {
+            p += age_ms;
+        }
+    }
+    let p = p as u64;
+    match duration_ms {
+        Some(d) if d > 0 => p.min(d),
+        _ => p,
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Control {
+    TogglePlay,
+    Next,
+    Previous,
+}
+
+enum Msg {
+    Enable(bool),
+    Control(Control),
+    Stop,
+}
+
+/// Cheap handle; clone freely.
+#[derive(Clone)]
+pub struct SysMedia {
+    tx: Sender<Msg>,
+    latest: Arc<Mutex<Option<MediaSnapshot>>>,
+}
+
+impl SysMedia {
+    /// `on_change(snapshot, track_changed)` runs on the polling thread when the song changes
+    /// (`true`), or when playing/paused changes or the position jumps, e.g. after a seek (`false`).
+    /// It is also called with `None` when the session disappears.
+    pub fn spawn(on_change: impl Fn(Option<MediaSnapshot>, bool) + Send + 'static) -> Self {
+        let (tx, rx) = mpsc::channel::<Msg>();
+        let latest: Arc<Mutex<Option<MediaSnapshot>>> = Arc::new(Mutex::new(None));
+        let shared = latest.clone();
+        std::thread::Builder::new()
+            .name("glasslyrics-sysmedia".into())
+            .spawn(move || {
+                #[cfg(feature = "winrt")]
+                win::init();
+                let mut enabled = false;
+                let mut poll_now = false;
+                loop {
+                    let msg = if enabled && !poll_now {
+                        match rx.recv_timeout(Duration::from_millis(1000)) {
+                            Ok(m) => Some(m),
+                            Err(RecvTimeoutError::Timeout) => None,
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
+                    } else {
+                        poll_now = false;
+                        if enabled { None } else { rx.recv().ok().or_else(|| Some(Msg::Stop)) }
+                    };
+                    match msg {
+                        Some(Msg::Stop) => break,
+                        Some(Msg::Enable(e)) => {
+                            enabled = e;
+                            if e {
+                                *shared.lock().unwrap() = None;
+                                poll_now = true;
+                            } else {
+                                *shared.lock().unwrap() = None;
+                            }
+                            continue;
+                        }
+                        Some(Msg::Control(c)) => {
+                            #[cfg(feature = "winrt")]
+                            let _ = win::control(c);
+                            #[cfg(not(feature = "winrt"))]
+                            let _ = c;
+                            poll_now = true; // show the effect quickly
+                            continue;
+                        }
+                        None => {}
+                    }
+                    if !enabled {
+                        continue;
+                    }
+                    #[cfg(feature = "winrt")]
+                    let fresh = win::poll().unwrap_or(None);
+                    #[cfg(not(feature = "winrt"))]
+                    let fresh: Option<MediaSnapshot> = None;
+
+                    let prev = shared.lock().unwrap().clone();
+                    let (changed, track_changed) = match (&prev, &fresh) {
+                        (None, None) => (false, false),
+                        (None, Some(_)) | (Some(_), None) => (true, true),
+                        (Some(a), Some(b)) => {
+                            let same = same_track(a, b);
+                            let jumped = (a.position_at(b.captured) as i64 - b.position_ms as i64).abs() > 2500;
+                            (!same || a.playing != b.playing || jumped, !same)
+                        }
+                    };
+                    *shared.lock().unwrap() = fresh.clone();
+                    if changed {
+                        on_change(fresh, track_changed);
+                    }
+                }
+            })
+            .expect("spawn sysmedia thread");
+        Self { tx, latest }
+    }
+
+    /// Turn polling on or off. Off means the thread sleeps and uses no CPU.
+    pub fn set_enabled(&self, enabled: bool) {
+        let _ = self.tx.send(Msg::Enable(enabled));
+    }
+
+    pub fn latest(&self) -> Option<MediaSnapshot> {
+        self.latest.lock().unwrap().clone()
+    }
+
+    pub fn control(&self, c: Control) {
+        let _ = self.tx.send(Msg::Control(c));
+    }
+
+    pub fn shutdown(&self) {
+        let _ = self.tx.send(Msg::Stop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snap(title: &str, playing: bool, pos: u64, dur: Option<u64>) -> MediaSnapshot {
+        MediaSnapshot { app_id: "Spotify.exe".into(), title: title.into(), artist: "A".into(), album: String::new(), playing, position_ms: pos, duration_ms: dur, captured: Instant::now() }
+    }
+
+    #[test]
+    fn extrapolates_only_while_playing_and_clamps() {
+        let s = snap("t", true, 10_000, Some(12_000));
+        assert_eq!(s.position_at(s.captured + Duration::from_millis(1000)), 11_000);
+        assert_eq!(s.position_at(s.captured + Duration::from_secs(60)), 12_000);
+        let p = snap("t", false, 10_000, Some(200_000));
+        assert_eq!(p.position_at(p.captured + Duration::from_secs(5)), 10_000);
+    }
+
+    #[test]
+    fn age_adjustment() {
+        assert_eq!(adjust_for_age(5_000, 1_500, true, Some(100_000)), 6_500);
+        assert_eq!(adjust_for_age(5_000, 1_500, false, Some(100_000)), 5_000);
+        assert_eq!(adjust_for_age(5_000, -10, true, None), 5_000); // clock skew ignored
+        assert_eq!(adjust_for_age(5_000, 99 * 3600 * 1000, true, None), 5_000); // stale timestamp ignored
+        assert_eq!(adjust_for_age(99_000, 5_000, true, Some(100_000)), 100_000);
+        assert_eq!(adjust_for_age(-5, 0, true, None), 0);
+    }
+
+    #[test]
+    fn track_identity_ignores_position_and_status() {
+        assert!(same_track(&snap("x", true, 1, None), &snap("x", false, 99, Some(5))));
+        assert!(!same_track(&snap("x", true, 1, None), &snap("y", true, 1, None)));
+    }
+
+    #[test]
+    fn thread_is_idle_and_shuts_down_without_a_windows_session() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let c = calls.clone();
+        let m = SysMedia::spawn(move |_, _| {
+            c.fetch_add(1, Ordering::SeqCst);
+        });
+        m.set_enabled(true);
+        std::thread::sleep(Duration::from_millis(1300));
+        assert!(m.latest().is_none());
+        assert_eq!(calls.load(Ordering::SeqCst), 0); // nothing playing -> no callbacks
+        m.set_enabled(false);
+        m.shutdown();
+    }
+}

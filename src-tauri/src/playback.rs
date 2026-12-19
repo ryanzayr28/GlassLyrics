@@ -17,8 +17,19 @@ pub struct PlayerState {
     pub volume: f32,
 }
 
+pub fn is_system_source(app: &AppHandle) -> bool {
+    app.state::<AppState>().settings.lock().unwrap().general.source == "system"
+}
+
 pub fn player_state(app: &AppHandle) -> PlayerState {
     let st = app.state::<AppState>();
+    if is_system_source(app) {
+        // Position comes from the Windows media session, extrapolated between 1 s polls.
+        return match st.sys.latest() {
+            Some(s) => PlayerState { loaded: true, playing: s.playing, position_ms: s.position_at(std::time::Instant::now()), duration_ms: s.duration_ms, volume: 1.0 },
+            None => PlayerState { loaded: false, playing: false, position_ms: 0, duration_ms: None, volume: 1.0 },
+        };
+    }
     let s = st.audio.snapshot();
     // Prefer the decoder duration; fall back to the tag duration.
     let duration_ms = s.duration_ms.or_else(|| st.track.lock().unwrap().as_ref().and_then(|t| t.duration_secs).map(|d| (d * 1000.0) as u64));
@@ -101,4 +112,60 @@ pub async fn advance(app: &AppHandle, delta: i32) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Called by the system-media thread. `track_changed` = a different song (or the session appeared/vanished).
+pub fn sys_changed(app: &AppHandle, snap: Option<glasslyrics_sysmedia::MediaSnapshot>, track_changed: bool) {
+    if !is_system_source(app) {
+        return;
+    }
+    let st = app.state::<AppState>();
+    if track_changed {
+        let generation = st.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        match snap {
+            Some(s) => {
+                let info = library::TrackInfo {
+                    path: format!("system:{}", s.app_id),
+                    title: s.title.clone(),
+                    artist: s.artist.clone(),
+                    album: Some(s.album.clone()).filter(|a| !a.is_empty()),
+                    duration_secs: s.duration_ms.map(|d| d as f64 / 1000.0),
+                    has_artwork: false,
+                    has_lrc: false,
+                };
+                *st.track.lock().unwrap() = Some(info.clone());
+                *st.artwork.lock().unwrap() = None;
+                let _ = app.emit("track-changed", TrackChanged { track: Some(info), artwork: None });
+                emit_player_state(app);
+                let app2 = app.clone();
+                tauri::async_runtime::spawn(async move { crate::lyrics::lookup_for_current(app2, generation).await });
+            }
+            None => {
+                *st.track.lock().unwrap() = None;
+                *st.artwork.lock().unwrap() = None;
+                let _ = app.emit("track-changed", TrackChanged { track: None, artwork: None });
+                crate::lyrics::set_update(app, crate::state::LyricsUpdate::status("idle"));
+                emit_player_state(app);
+            }
+        }
+    } else {
+        emit_player_state(app);
+    }
+}
+
+/// Switch between the built-in player ("local") and following the Windows now-playing session ("system").
+pub fn switch_source(app: &AppHandle, source: &str) {
+    let st = app.state::<AppState>();
+    st.generation.fetch_add(1, Ordering::SeqCst);
+    *st.track.lock().unwrap() = None;
+    *st.artwork.lock().unwrap() = None;
+    let _ = app.emit("track-changed", TrackChanged { track: None, artwork: None });
+    crate::lyrics::set_update(app, crate::state::LyricsUpdate::status("idle"));
+    if source == "system" {
+        st.audio.pause();
+        st.sys.set_enabled(true); // the thread polls immediately and reports the current song
+    } else {
+        st.sys.set_enabled(false);
+    }
+    emit_player_state(app);
 }

@@ -139,6 +139,10 @@ pub fn register_shortcuts(app: &AppHandle) {
 
 pub fn toggle_play(app: &AppHandle) {
     let st = app.state::<AppState>();
+    if crate::playback::is_system_source(app) {
+        st.sys.control(glasslyrics_sysmedia::Control::TogglePlay);
+        return;
+    }
     if st.audio.snapshot().playing { st.audio.pause() } else { st.audio.play() }
     crate::playback::emit_player_state(app);
 }
@@ -226,6 +230,9 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
     }
     if prev.window.backdrop != new.window.backdrop {
         apply_backdrops(app, &new.window.backdrop);
+    }
+    if prev.general.source != new.general.source {
+        crate::playback::switch_source(app, &new.general.source);
     }
     if prev.general.start_with_windows != new.general.start_with_windows {
         let al = app.autolaunch();

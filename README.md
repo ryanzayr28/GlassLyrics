@@ -8,6 +8,7 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 
 - Local playback of MP3, FLAC, WAV, M4A and OGG with embedded tags and artwork
 - Lyrics from **LRCLIB** (official API), your own `.lrc` files (same name next to the song) and manual `.lrc` import
+- **Follow another app** (Spotify desktop, YouTube Music in a browser, other players): shows synced lyrics for whatever Windows reports as playing. Play/pause/next/previous are forwarded to that app. No Spotify API or login is used; only the title, artist, album, position and length that Windows publishes are read.
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
 - Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide shortcut
@@ -26,7 +27,7 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 
 The Providers page shows a provider as **Connected** only after a real request to it has succeeded.
 
-**Spotify:** not implemented. Spotify's Developer Policy (section III.5) appears to prohibit combining Spotify content with lyrics, so any Spotify feature would be metadata-only and kept separate from the lyrics engine. Read the policy before building it.
+**Spotify:** there is no Spotify API integration. Spotify's Developer Policy (section III.5) appears to prohibit combining Spotify content with lyrics when using their API, so that route is not used. Instead, *Follow another app* reads Windows' own now-playing information, which Spotify's desktop app publishes like any media player. That avoids Spotify's API, but this is not legal advice: read Spotify's terms if you plan to distribute the app. Limits: no seeking from GlassLyrics, no word-level sync, no artwork yet, and sync can be off by a fraction of a second because Windows reports position only about once a second.
 
 ## Install (end users)
 
@@ -64,6 +65,7 @@ npm run tauri build -- --bundles nsis   # installer: target\release\bundle\nsis\
 crates/core      lyrics model, LRC parser, matching, sync engine, providers, SQLite cache, settings
 crates/library   folder scan, tags/artwork (lofty), sidecar LRC discovery
 crates/audio     playback engine (rodio) on one dedicated thread
+crates/sysmedia  Windows now-playing session reader (Spotify desktop, browsers, ...)
 src-tauri        Tauri shell: windows, tray, shortcuts, autostart, commands
 ui               HTML/CSS/JS frontend (no bundler): main window + floating player
 ```
@@ -87,6 +89,7 @@ Adding a provider = implement `LyricsProvider` in `crates/core/src/providers/` a
 - [ ] Backdrop options (CSS / Acrylic / Mica) on Windows 11; rounded corners with Acrylic/Mica
 - [ ] Click-through on, then off again from the tray menu
 - [ ] Global shortcuts (Ctrl+Alt+L show/hide, Ctrl+Alt+P play/pause)
+- [ ] Music source → *Follow another app*: start Spotify, check title/artist appear, lyrics match, pause/next buttons control Spotify, and lyrics stay in sync after you seek inside Spotify
 - [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
 - [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
 

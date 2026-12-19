@@ -4,6 +4,7 @@ use glasslyrics_core::engine::{Candidate, LyricsEngine};
 use glasslyrics_core::model::Lyrics;
 use glasslyrics_core::settings::Settings;
 use glasslyrics_library::TrackInfo;
+use glasslyrics_sysmedia::SysMedia;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -40,6 +41,7 @@ pub struct AppState {
     pub engine: RwLock<LyricsEngine>,
     pub cache: Arc<Cache>,
     pub audio: AudioEngine,
+    pub sys: SysMedia,
     pub queue: Mutex<Queue>,
     pub track: Mutex<Option<TrackInfo>>,
     pub artwork: Mutex<Option<String>>,

@@ -1449,6 +1449,7 @@ dependencies = [
  "glasslyrics-audio",
  "glasslyrics-core",
  "glasslyrics-library",
+ "glasslyrics-sysmedia",
  "serde",
  "serde_json",
  "tauri",
@@ -1492,6 +1493,13 @@ dependencies = [
  "serde",
  "tempfile",
  "walkdir",
+]
+
+[[package]]
+name = "glasslyrics-sysmedia"
+version = "0.1.0"
+dependencies = [
+ "windows",
 ]
 
 [[package]]

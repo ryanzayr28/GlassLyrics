@@ -74,6 +74,11 @@ const transport = (big) => el('div', { class: 'controls' },
   el('button', { class: `btn icon ${big ? 'big' : ''} primary`, id: 'play-btn', title: 'Play / pause', text: clock.playing ? '⏸' : '▶', onclick: () => invoke('player_toggle') }),
   el('button', { class: 'btn icon', title: 'Next', text: '⏭', onclick: () => invoke('player_next') }));
 
+const sourceRow = () => select('Music source',
+  [['local', 'Local files (built-in player)'], ['system', 'Follow another app (Spotify, browser…)']],
+  () => settings.general.source, (v) => change((s) => { s.general.source = v; }));
+const SOURCE_HINT = 'Follow another app shows synced lyrics for whatever Windows reports as playing, e.g. the Spotify desktop app. Playback is controlled in that app; seeking and word-level sync are not available, and sync can be off by a fraction of a second.';
+
 // ---------- pages ----------
 function pageHome() {
   const art = el('div', { class: 'art' }, '♪');
@@ -90,7 +95,7 @@ function pageHome() {
 
   const paint = () => {
     t.textContent = track ? track.title : 'Nothing playing';
-    a.textContent = track ? [track.artist, track.album].filter(Boolean).join(' — ') : 'Open an audio file to start.';
+    a.textContent = track ? [track.artist, track.album].filter(Boolean).join(' — ') : (settings.general.source === 'system' ? 'Waiting for another app to play something…' : 'Open an audio file to start.');
     art.style.backgroundImage = artwork ? `url("${artwork}")` : '';
     art.textContent = artwork ? '' : '♪';
     const pos = clock.now();
@@ -106,6 +111,7 @@ function pageHome() {
     card(null, el('div', { class: 'np' }, art, el('div', { class: 'meta' }, t, a, bar, el('div', { class: 'times' }, cur, dur), transport(true),
       el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Open files…', onclick: openFiles }),
         el('button', { class: 'btn primary', text: 'Floating player', onclick: () => invoke('window_action', { action: 'toggle-float' }) }))))),
+    card('Music source', sourceRow(), el('div', { class: 'muted', text: SOURCE_HINT })),
     card('Lyrics', lv),
   ];
 }
@@ -266,6 +272,7 @@ function pageGeneral() {
       toggle('Start with Windows', null, G('start_with_windows'), Sg('start_with_windows')),
       toggle('Minimize to tray when closing', 'Closing the window keeps GlassLyrics running in the tray', G('minimize_to_tray'), Sg('minimize_to_tray')),
       toggle('Launch minimized', null, G('launch_minimized'), Sg('launch_minimized'))),
+    card('Music source', sourceRow(), el('div', { class: 'muted', text: SOURCE_HINT })),
     card('Keyboard shortcuts',
       textRow('Show / hide floating player', G('shortcut_toggle'), Sg('shortcut_toggle'), 'e.g. Ctrl+Alt+L'),
       textRow('Play / pause', G('shortcut_play_pause'), Sg('shortcut_play_pause'), 'e.g. Ctrl+Alt+P')),

@@ -76,11 +76,13 @@ pub struct General {
     pub launch_minimized: bool,
     pub shortcut_toggle: String,
     pub shortcut_play_pause: String,
+    /// "local" (own player) or "system" (follow the Windows now-playing session, e.g. Spotify).
+    pub source: String,
 }
 
 impl Default for General {
     fn default() -> Self {
-        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into() }
+        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into(), source: "local".into() }
     }
 }
 
@@ -154,6 +156,7 @@ impl Settings {
         w.mode = one_of(&w.mode, &["compact", "lyrics", "full"], "lyrics");
         w.backdrop = one_of(&w.backdrop, &["css", "acrylic", "mica"], "css");
 
+        self.general.source = one_of(&self.general.source, &["local", "system"], "local");
         self.library.recent.truncate(20);
         self.library.folders.truncate(50);
     }

@@ -1,0 +1,12 @@
+[package]
+name = "glasslyrics-sysmedia"
+version = "0.1.0"
+edition = "2021"
+description = "Reads the Windows 'now playing' session (Spotify desktop, browsers, other players) so lyrics can follow any app"
+
+[features]
+# Real Windows implementation. Without it the crate builds everywhere and reports "no session".
+winrt = ["dep:windows"]
+
+[dependencies]
+windows = { version = "0.62", optional = true, features = ["Media_Control", "Foundation", "Win32_System_WinRT"] }

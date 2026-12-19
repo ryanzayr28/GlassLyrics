@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/library", "crates/audio", "src-tauri"]
+members = ["crates/core", "crates/library", "crates/audio", "crates/sysmedia", "src-tauri"]
 # `cargo test` at the root only builds the pure-Rust crates (the Tauri shell needs
 # WebView2/Windows libraries); build the app with `npm run tauri build`.
-default-members = ["crates/core", "crates/library", "crates/audio"]
+default-members = ["crates/core", "crates/library", "crates/audio", "crates/sysmedia"]
 
 [profile.release]
 opt-level = "s"
