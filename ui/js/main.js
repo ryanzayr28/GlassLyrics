@@ -1,0 +1,314 @@
+import { invoke, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, AUDIO_EXT } from './common.js';
+import { LyricsView } from './lyricsview.js';
+
+const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
+const page = document.getElementById('page');
+const nav = document.getElementById('nav');
+
+let settings = null;
+let track = null, artwork = null;
+let lyricsState = { status: 'idle', candidates: [], errors: [] };
+const clock = new PlayerClock();
+let current = 'Home';
+let pageCtl = null; // per-page live-update hooks
+
+// ---------- settings ----------
+let saveTimer = 0;
+function change(mutator) {
+  mutator(settings);
+  applyAppearance(settings);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => { try { settings = await invoke('save_settings', { settings }); } catch (e) { toast(String(e)); } }, 250);
+}
+function toast(msg) {
+  const t = el('div', { class: 'badge warn', text: msg, style: 'position:fixed;bottom:16px;right:20px;background:#000a;padding:8px 14px;z-index:9' });
+  document.body.append(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+// ---------- form builders ----------
+const toggle = (label, hint, get, set) => {
+  const input = el('input', { type: 'checkbox' });
+  input.checked = get();
+  input.onchange = () => set(input.checked);
+  return el('div', { class: 'row' }, el('div', { class: 'grow' }, label, hint ? el('div', { class: 'muted', text: hint }) : null), el('label', { class: 'switch' }, input, el('span')));
+};
+const slider = (label, min, max, step, get, set, unit = '') => {
+  const out = el('span', { class: 'muted', text: `${get()}${unit}`, style: 'width:56px;text-align:right' });
+  const input = el('input', { type: 'range', min, max, step });
+  input.value = get();
+  input.oninput = () => { const v = Number(input.value); out.textContent = `${v}${unit}`; set(v); };
+  return el('div', { class: 'row' }, el('div', { class: 'grow', text: label }), input, out);
+};
+const select = (label, options, get, set) => {
+  const s = el('select');
+  options.forEach(([v, t]) => s.append(el('option', { value: v, text: t })));
+  s.value = get();
+  s.onchange = () => set(s.value);
+  return el('div', { class: 'row' }, el('div', { class: 'grow', text: label }), s);
+};
+const color = (label, get, set) => {
+  const full = get();
+  const i = el('input', { type: 'color' });
+  i.value = full.slice(0, 7);
+  i.oninput = () => set(i.value);
+  return el('div', { class: 'row' }, el('div', { class: 'grow', text: label }), i);
+};
+const textRow = (label, get, set, hint) => {
+  const i = el('input', { type: 'text' });
+  i.value = get();
+  i.onchange = () => set(i.value.trim());
+  return el('div', { class: 'row' }, el('div', { class: 'grow' }, label, hint ? el('div', { class: 'muted', text: hint }) : null), i);
+};
+const card = (title, ...kids) => el('div', { class: 'card' }, title ? el('h2', { text: title }) : null, ...kids);
+
+// ---------- player actions ----------
+async function openFiles() {
+  const picked = await dialog.open({ multiple: true, filters: [{ name: 'Audio', extensions: AUDIO_EXT }] });
+  if (!picked) return;
+  const paths = Array.isArray(picked) ? picked : [picked];
+  try { await invoke('player_open', { paths, autoplay: true }); } catch (e) { toast(String(e)); }
+}
+const transport = (big) => el('div', { class: 'controls' },
+  el('button', { class: 'btn icon', title: 'Previous', text: '⏮', onclick: () => invoke('player_prev') }),
+  el('button', { class: `btn icon ${big ? 'big' : ''} primary`, id: 'play-btn', title: 'Play / pause', text: clock.playing ? '⏸' : '▶', onclick: () => invoke('player_toggle') }),
+  el('button', { class: 'btn icon', title: 'Next', text: '⏭', onclick: () => invoke('player_next') }));
+
+// ---------- pages ----------
+function pageHome() {
+  const art = el('div', { class: 'art' }, '♪');
+  const t = el('div', { class: 't' }), a = el('div', { class: 'a' });
+  const fill = el('i'), cur = el('span'), dur = el('span');
+  const bar = el('div', { class: 'bar', onclick: (e) => {
+    if (!clock.duration) return;
+    const r = bar.getBoundingClientRect();
+    invoke('player_seek', { ms: Math.floor(((e.clientX - r.left) / r.width) * clock.duration) }).catch((er) => toast(String(er)));
+  } }, fill);
+  const lv = el('div', { class: 'lv mask', style: 'height:150px' });
+  const view = new LyricsView(lv, 'list');
+  view.setUpdate(lyricsState);
+
+  const paint = () => {
+    t.textContent = track ? track.title : 'Nothing playing';
+    a.textContent = track ? [track.artist, track.album].filter(Boolean).join(' — ') : 'Open an audio file to start.';
+    art.style.backgroundImage = artwork ? `url("${artwork}")` : '';
+    art.textContent = artwork ? '' : '♪';
+    const pos = clock.now();
+    cur.textContent = fmtTime(pos); dur.textContent = fmtTime(clock.duration);
+    fill.style.width = clock.duration ? `${Math.min(100, (pos / clock.duration) * 100)}%` : '0%';
+    const pb = document.getElementById('play-btn'); if (pb) pb.textContent = clock.playing ? '⏸' : '▶';
+    view.tick(pos);
+  };
+  pageCtl = { paint, lyrics: (u) => { view.setUpdate(u); view.tick(clock.now(), true); }, frames: true };
+  paint();
+  return [
+    el('h1', { text: 'Home' }),
+    card(null, el('div', { class: 'np' }, art, el('div', { class: 'meta' }, t, a, bar, el('div', { class: 'times' }, cur, dur), transport(true),
+      el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Open files…', onclick: openFiles }),
+        el('button', { class: 'btn primary', text: 'Floating player', onclick: () => invoke('window_action', { action: 'toggle-float' }) }))))),
+    card('Lyrics', lv),
+  ];
+}
+
+function pageLyrics() {
+  const status = el('div', { class: 'muted' });
+  const list = el('div');
+  const info = el('div', { class: 'muted' });
+  const title = el('input', { type: 'text', placeholder: 'Title' }), artist = el('input', { type: 'text', placeholder: 'Artist' });
+  title.value = track ? track.title : ''; artist.value = track ? track.artist : '';
+  const paint = () => {
+    const u = lyricsState;
+    status.textContent = u.message || ({ idle: 'No track loaded.', searching: 'Searching…', found: 'Lyrics loaded.', choose: 'Pick the correct version.', none: 'No lyrics found.', error: 'Providers could not be reached.' }[u.status] || '');
+    list.replaceChildren();
+    (u.candidates || []).forEach((c) => {
+      const m = c.lyrics.meta;
+      list.append(el('div', { class: 'row' },
+        el('div', { class: 'grow' }, `${m.title} — ${m.artist}`, el('div', { class: 'muted', text: `${m.album || 'Unknown album'} · ${m.duration_secs ? fmtTime(m.duration_secs * 1000) : '?'} · ${c.lyrics.provider} · ${c.lyrics.sync} sync` })),
+        el('span', { class: `badge ${c.confidence >= 0.85 ? 'ok' : 'warn'}`, text: `${Math.round(c.confidence * 100)}% match` }),
+        el('button', { class: 'btn', text: 'Use', onclick: () => invoke('lyrics_select', { lyrics: c.lyrics }) })));
+    });
+    const l = u.lyrics;
+    info.textContent = l ? `Source: ${l.provider}${l.source_url ? ` (${l.source_url})` : ''} · sync: ${l.sync} · ${l.lines.length} lines` : '';
+    if (u.errors && u.errors.length) info.textContent += `  Provider errors: ${u.errors.map(([id, e]) => `${id}: ${e}`).join('; ')}`;
+  };
+  pageCtl = { lyrics: paint };
+  paint();
+  const search = async () => { try { status.textContent = 'Searching…'; await invoke('lyrics_search', { title: title.value, artist: artist.value }); } catch (e) { status.textContent = String(e); } };
+  const importLrc = async () => {
+    const p = await dialog.open({ multiple: false, filters: [{ name: 'LRC lyrics', extensions: ['lrc'] }] });
+    if (p) try { await invoke('lyrics_import', { path: p }); } catch (e) { toast(String(e)); }
+  };
+  return [el('h1', { text: 'Lyrics' }),
+    card('Manual search', el('div', { class: 'row' }, title, artist, el('button', { class: 'btn primary', text: 'Search', onclick: search }), el('button', { class: 'btn', text: 'Import LRC…', onclick: importLrc })), status, list),
+    card('Current lyrics', info)];
+}
+
+function pageProviders() {
+  const wrap = el('div');
+  const draw = (list) => {
+    wrap.replaceChildren();
+    const impl = list.filter((p) => p.info.supported);
+    const label = { available: ['Available (not tested)', 'off'], connected: ['Connected', 'ok'], disabled: ['Disabled', 'off'], unsupported: ['Unsupported', 'off'], auth_required: ['Authentication required', 'warn'], rate_limited: ['Rate limited', 'warn'], temporarily_unavailable: ['Temporarily unavailable', 'err'] };
+    list.forEach((p) => {
+      const [txt, cls] = label[p.state] || [p.state, 'off'];
+      const idx = impl.findIndex((x) => x.info.id === p.info.id);
+      const dis = settings.providers.disabled.includes(p.info.id);
+      const sw = el('input', { type: 'checkbox', disabled: !p.info.supported });
+      sw.checked = p.info.supported && !dis;
+      sw.onchange = () => { change((s) => { const d = new Set(s.providers.disabled); sw.checked ? d.delete(p.info.id) : d.add(p.info.id); s.providers.disabled = [...d]; }); setTimeout(load, 500); };
+      const move = (dir) => { const order = impl.map((x) => x.info.id); const j = idx + dir; if (j < 0 || j >= order.length) return; [order[idx], order[j]] = [order[j], order[idx]]; change((s) => { s.providers.order = order; }); setTimeout(load, 500); };
+      wrap.append(card(null,
+        el('div', { class: 'row' }, el('div', { class: 'grow' }, el('b', { text: p.info.name }), el('div', { class: 'muted', text: p.info.website })),
+          el('span', { class: `badge ${cls}`, text: txt }),
+          p.info.supported ? el('label', { class: 'switch' }, sw, el('span')) : null),
+        el('div', { class: 'muted', text: `Sync: ${p.info.best_sync} · API key: ${p.info.requires_key ? 'required' : 'not required'}${p.last_success_unix ? ` · last success: ${new Date(p.last_success_unix * 1000).toLocaleString()}` : ''}` }),
+        el('div', { class: 'muted', text: p.info.note, style: 'margin-top:6px' }),
+        p.last_error ? el('div', { class: 'badge err', text: p.last_error, style: 'margin-top:6px;display:inline-block' }) : null,
+        p.info.supported ? el('div', { class: 'controls', style: 'margin-top:8px' },
+          el('button', { class: 'btn', text: 'Test connection', onclick: async (e) => { e.target.disabled = true; try { draw(await invoke('provider_test', { id: p.info.id })); } catch (er) { toast(String(er)); } } }),
+          el('button', { class: 'btn icon', text: '↑', title: 'Higher priority', onclick: () => move(-1) }),
+          el('button', { class: 'btn icon', text: '↓', title: 'Lower priority', onclick: () => move(1) })) : null));
+    });
+  };
+  const load = async () => draw(await invoke('providers_status'));
+  load();
+  return [el('h1', { text: 'Providers' }),
+    el('p', { class: 'muted', text: 'A provider is shown as Connected only after a real request to it has succeeded. Services without a documented, permitted API are listed as unsupported with the reason; GlassLyrics does not scrape websites.' }), wrap];
+}
+
+function pageAppearance() {
+  const a = settings.appearance;
+  const lv = el('div', { class: 'lv', style: 'width:100%' });
+  const view = new LyricsView(lv, 'list');
+  view.setUpdate({ status: 'found', lyrics: { sync: 'line', instrumental: false, lines: ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in'].map((text, i) => ({ start_ms: i * 1000, end_ms: (i + 1) * 1000, text, words: [] })) } });
+  view.tick(1500, true);
+  const A = (k) => () => a[k];
+  const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
+  return [el('h1', { text: 'Appearance' }),
+    card('Live preview', el('div', { class: 'preview' }, lv)),
+    el('div', { class: 'grid2' },
+      card('Theme',
+        select('Theme', [['dark', 'Dark Liquid Glass'], ['light', 'Light Liquid Glass']], A('theme'), S('theme')),
+        color('Accent color', A('accent'), S('accent')),
+        color('Lyric color', A('text_color'), S('text_color')),
+        color('Active lyric color', A('active_color'), S('active_color')),
+        toggle('Album artwork background', 'Blurred artwork behind the floating player', A('artwork_background'), S('artwork_background'))),
+      card('Glass',
+        slider('Background opacity', 0, 1, 0.01, A('bg_opacity'), S('bg_opacity')),
+        slider('Glass blur', 0, 60, 1, A('blur'), S('blur'), 'px'),
+        slider('Border opacity', 0, 1, 0.01, A('border_opacity'), S('border_opacity')),
+        slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px'))),
+    card('Typography',
+      textRow('Font family', A('font_family'), S('font_family'), 'Any installed font, e.g. "Segoe UI Variable Display", sans-serif'),
+      slider('Font size', 12, 72, 1, A('font_size'), S('font_size'), 'px'),
+      slider('Font weight', 100, 900, 100, A('font_weight'), S('font_weight')),
+      slider('Line spacing', 1, 3, 0.05, A('line_spacing'), S('line_spacing')),
+      select('Alignment', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], A('align'), S('align')),
+      select('Lyric animation', [['smooth', 'Smooth scroll'], ['fade', 'Fade only'], ['none', 'None']], A('animation'), S('animation')))];
+}
+
+function pageWindow() {
+  const w = settings.window;
+  const W = (k) => () => w[k];
+  const Sw = (k) => (v) => change((s) => { s.window[k] = v; });
+  return [el('h1', { text: 'Window' }),
+    card('Floating player',
+      el('div', { class: 'row' }, el('div', { class: 'grow', text: 'Show floating player' }), el('button', { class: 'btn primary', text: 'Show / hide', onclick: () => invoke('window_action', { action: 'toggle-float' }) })),
+      select('Mode', [['compact', 'Compact'], ['lyrics', 'Lyrics'], ['full', 'Full player']], W('mode'), Sw('mode')),
+      toggle('Always on top', null, W('always_on_top'), Sw('always_on_top')),
+      toggle('Click-through', 'Mouse clicks pass through the player. Turn it off again from the tray menu.', W('click_through'), Sw('click_through')),
+      slider('Window opacity', 0.2, 1, 0.01, W('opacity'), Sw('opacity')),
+      select('Desktop backdrop', [['css', 'CSS only (lightest)'], ['acrylic', 'Windows acrylic blur'], ['mica', 'Windows 11 Mica']], W('backdrop'), Sw('backdrop')),
+      el('div', { class: 'muted', text: 'Position and size are remembered automatically: drag and resize the floating window directly. Acrylic and Mica are real desktop blur; they need Windows 10 1809+ / Windows 11 and can cost a little GPU while resizing.' })),
+    card('Blur strength', el('div', { class: 'muted', text: 'Glass blur is set on the Appearance page.' }))];
+}
+
+function pageLibrary() {
+  const list = el('div'), folders = el('div'), recent = el('div');
+  const drawFolders = () => {
+    folders.replaceChildren(...settings.library.folders.map((f) => el('div', { class: 'row' }, el('div', { class: 'grow', text: f }), el('button', { class: 'btn', text: 'Remove', onclick: async () => { await invoke('library_remove_folder', { path: f }); } }))));
+    if (!settings.library.folders.length) folders.append(el('div', { class: 'muted', text: 'No folders yet.' }));
+    recent.replaceChildren(...settings.library.recent.slice(0, 10).map((p) => el('div', { class: 'row' }, el('div', { class: 'grow', text: p.split(/[\\/]/).pop() }), el('button', { class: 'btn', text: 'Play', onclick: () => invoke('player_open', { paths: [p], autoplay: true }).catch((e) => toast(String(e))) }))));
+    if (!settings.library.recent.length) recent.append(el('div', { class: 'muted', text: 'Nothing played yet.' }));
+  };
+  pageCtl = { settings: drawFolders };
+  drawFolders();
+  const add = async () => { const p = await dialog.open({ directory: true, multiple: false }); if (p) try { await invoke('library_add_folder', { path: p }); } catch (e) { toast(String(e)); } };
+  const scan = async (btn) => {
+    btn.disabled = true; list.replaceChildren(el('div', { class: 'muted', text: 'Scanning…' }));
+    try {
+      const tracks = await invoke('library_scan');
+      list.replaceChildren(el('div', { class: 'muted', text: `${tracks.length} audio files` }), ...tracks.slice(0, 500).map((t, i) => el('div', { class: 'row' },
+        el('div', { class: 'grow' }, t.title, el('div', { class: 'muted', text: [t.artist, t.album].filter(Boolean).join(' — ') })),
+        t.has_lrc ? el('span', { class: 'badge ok', text: 'LRC' }) : null,
+        el('button', { class: 'btn', text: 'Play', onclick: () => invoke('player_open', { paths: tracks.slice(i).map((x) => x.path), autoplay: true }).catch((e) => toast(String(e))) }))));
+      if (tracks.length > 500) list.append(el('div', { class: 'muted', text: `Showing the first 500 of ${tracks.length}.` }));
+    } catch (e) { list.replaceChildren(el('div', { class: 'badge err', text: String(e) })); }
+    btn.disabled = false;
+  };
+  const scanBtn = el('button', { class: 'btn primary', text: 'Scan folders', onclick: (e) => scan(e.target) });
+  return [el('h1', { text: 'Library' }),
+    card('Music folders', folders, el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Add folder…', onclick: add }), scanBtn)),
+    card('Scanned files', list), card('Recently played', recent)];
+}
+
+function pageGeneral() {
+  const g = settings.general;
+  const G = (k) => () => g[k];
+  const Sg = (k) => (v) => change((s) => { s.general[k] = v; });
+  const cacheInfo = el('div', { class: 'muted', text: '…' });
+  const load = async () => { const c = await invoke('cache_stats'); cacheInfo.textContent = `${c.hits} cached lyrics, ${c.misses} recent misses, ${(c.bytes / 1024).toFixed(0)} KB`; };
+  load();
+  const about = el('div', { class: 'muted' });
+  invoke('app_info').then((i) => { about.textContent = `${i.name} ${i.version} · data folder: ${i.data_dir}`; });
+  return [el('h1', { text: 'General' }),
+    card('Windows',
+      toggle('Start with Windows', null, G('start_with_windows'), Sg('start_with_windows')),
+      toggle('Minimize to tray when closing', 'Closing the window keeps GlassLyrics running in the tray', G('minimize_to_tray'), Sg('minimize_to_tray')),
+      toggle('Launch minimized', null, G('launch_minimized'), Sg('launch_minimized'))),
+    card('Keyboard shortcuts',
+      textRow('Show / hide floating player', G('shortcut_toggle'), Sg('shortcut_toggle'), 'e.g. Ctrl+Alt+L'),
+      textRow('Play / pause', G('shortcut_play_pause'), Sg('shortcut_play_pause'), 'e.g. Ctrl+Alt+P')),
+    card('Cache', cacheInfo, el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Clear lyrics cache', onclick: async () => { await invoke('cache_clear'); load(); } }))),
+    card('Updates', el('div', { class: 'muted', text: 'Automatic updates are not built in yet. New versions are published as installers on the project’s GitHub releases page.' })),
+    card('About', about, el('div', { class: 'muted', text: 'Lyrics from LRCLIB (lrclib.net). Local LRC files and your own imports always take priority.' }))];
+}
+
+const BUILDERS = { Home: pageHome, Lyrics: pageLyrics, Providers: pageProviders, Appearance: pageAppearance, Window: pageWindow, Library: pageLibrary, General: pageGeneral };
+
+function show(name) {
+  current = name; pageCtl = null;
+  [...nav.children].forEach((b) => b.classList.toggle('on', b.textContent === name));
+  page.replaceChildren(...BUILDERS[name]());
+  page.scrollTop = 0;
+}
+
+// ---------- main frame animation: only while Home is visible and playing ----------
+let raf = 0;
+function loop() { raf = 0; if (pageCtl && pageCtl.frames && clock.playing && !document.hidden) { pageCtl.paint(); raf = requestAnimationFrame(loop); } }
+function kick() { if (pageCtl && pageCtl.paint) pageCtl.paint(); if (!raf && pageCtl && pageCtl.frames && clock.playing && !document.hidden) raf = requestAnimationFrame(loop); }
+
+async function init() {
+  settings = await invoke('get_settings');
+  applyAppearance(settings);
+  PAGES.forEach((p) => nav.append(el('button', { class: 'nav', text: p, onclick: () => show(p) })));
+  const cur = await invoke('get_current_track');
+  track = cur.track; artwork = cur.artwork;
+  lyricsState = await invoke('get_lyrics_state');
+  show('Home');
+
+  startClockSync(clock, kick);
+  listen('track-changed', (p) => { track = p.track; artwork = p.artwork; if (current === 'Lyrics') show('Lyrics'); kick(); });
+  listen('lyrics-update', (u) => { lyricsState = u; if (pageCtl && pageCtl.lyrics) pageCtl.lyrics(u); });
+  listen('settings-changed', (s) => {
+    settings = s; applyAppearance(s);
+    if (pageCtl && pageCtl.settings) pageCtl.settings();
+    // Switches like click-through can change from the tray; refresh the Window page if open.
+    if (current === 'Window') show('Window');
+  });
+
+  document.getElementById('w-min').onclick = () => invoke('window_action', { action: 'main-minimize' });
+  document.getElementById('w-max').onclick = () => invoke('window_action', { action: 'main-maximize' });
+  document.getElementById('w-close').onclick = () => invoke('window_action', { action: 'main-close' });
+}
+init();

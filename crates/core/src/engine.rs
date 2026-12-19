@@ -164,6 +164,36 @@ impl LyricsEngine {
         out
     }
 
+    /// Manual search: every plausible candidate from every enabled provider (no early stop),
+    /// best confidence first, so the user can pick the right recording.
+    pub async fn search_all(&self, q: &TrackQuery) -> (Vec<Candidate>, Vec<(String, String)>) {
+        let mut all: Vec<Candidate> = Vec::new();
+        let mut errors = Vec::new();
+        for p in &self.providers {
+            let info = p.info();
+            if !self.runtime.lock().unwrap().get(&info.id).map(|r| r.enabled).unwrap_or(false) {
+                continue;
+            }
+            match p.search(q).await {
+                Ok(found) => {
+                    self.record(&info.id, &Ok(()));
+                    for l in found {
+                        let c = confidence(q, &l.meta);
+                        if c >= MIN_CANDIDATE {
+                            all.push(Candidate { lyrics: l, confidence: c });
+                        }
+                    }
+                }
+                Err(e) => {
+                    self.record(&info.id, &Err(e.clone()));
+                    errors.push((info.id.clone(), e.to_string()));
+                }
+            }
+        }
+        all.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal).then(b.lyrics.sync.cmp(&a.lyrics.sync)));
+        (all, errors)
+    }
+
     pub async fn find(&self, q: &TrackQuery) -> FindResult {
         let mut all: Vec<Candidate> = Vec::new();
         let mut errors = Vec::new();
@@ -287,6 +317,20 @@ mod tests {
         let e = LyricsEngine::new(vec![a, b]);
         let r = e.find(&q()).await;
         assert!(matches!(r.outcome, FindOutcome::Auto(ref c) if c.lyrics.provider == "b"));
+    }
+
+    #[tokio::test]
+    async fn search_all_returns_every_plausible_version_ranked() {
+        let a: Arc<dyn LyricsProvider> = Arc::new(Mock {
+            id: "a",
+            sync: SyncKind::Line,
+            result: Ok(vec![lyr("a", "Blinding Lights (Live)", 245.0, SyncKind::Line), lyr("a", "Blinding Lights", 200.0, SyncKind::Plain), lyr("a", "Totally Different", 200.0, SyncKind::Line)]),
+        });
+        let e = LyricsEngine::new(vec![a]);
+        let (c, errs) = e.search_all(&q()).await;
+        assert!(errs.is_empty());
+        assert_eq!(c.len(), 2); // unrelated title filtered out
+        assert_eq!(c[0].lyrics.meta.title, "Blinding Lights"); // exact version ranks first
     }
 
     #[tokio::test]

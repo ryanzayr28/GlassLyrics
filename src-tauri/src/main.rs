@@ -1,0 +1,126 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod lyrics;
+mod playback;
+mod shell;
+mod state;
+
+use glasslyrics_audio::AudioEngine;
+use glasslyrics_core::cache::Cache;
+use glasslyrics_core::engine::LyricsEngine;
+use glasslyrics_core::provider::LyricsProvider;
+use glasslyrics_core::providers::lrclib::Lrclib;
+use glasslyrics_core::settings::Settings;
+use state::{AppState, LyricsUpdate, Queue};
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
+use tauri::{Manager, RunEvent};
+use tauri_plugin_autostart::MacosLauncher;
+use tokio::sync::RwLock;
+
+const HOMEPAGE: &str = "https://github.com/ryanzayr28/GlassLyrics";
+
+fn main() {
+    let app = tauri::Builder::default()
+        // Must be registered first: a second launch just brings the first window forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| shell::show_main(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+
+            let settings_path = dir.join("settings.json");
+            let settings = Settings::load(&settings_path);
+            let cache = Arc::new(Cache::open(&dir.join("cache.sqlite")).map_err(|e| format!("cache: {e}"))?);
+            cache.purge_expired();
+
+            let lrclib: Arc<dyn LyricsProvider> = Arc::new(Lrclib::new(env!("CARGO_PKG_VERSION"), HOMEPAGE).map_err(|e| e.to_string())?);
+            let mut engine = LyricsEngine::new(vec![lrclib]);
+            engine.set_priority(&settings.providers.order);
+            for s in engine.statuses(vec![]) {
+                engine.set_enabled(&s.info.id, !settings.providers.disabled.contains(&s.info.id));
+            }
+
+            // When a track ends by itself, move to the next one in the queue.
+            let h = handle.clone();
+            let audio = AudioEngine::spawn(move || {
+                let h = h.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = playback::advance(&h, 1).await;
+                });
+            });
+
+            let launch_minimized = settings.general.launch_minimized || std::env::args().any(|a| a == "--minimized");
+            let float_backdrop = settings.window.backdrop.clone();
+            let reopen_float = settings.window.visible;
+
+            app.manage(AppState {
+                settings: Mutex::new(settings),
+                settings_path,
+                engine: RwLock::new(engine),
+                cache,
+                audio,
+                queue: Mutex::new(Queue::default()),
+                track: Mutex::new(None),
+                artwork: Mutex::new(None),
+                lyrics: Mutex::new(LyricsUpdate::status("idle")),
+                generation: AtomicU64::new(0),
+            });
+
+            shell::apply_backdrops(&handle, &float_backdrop);
+            shell::restore_float_geometry(&handle);
+            shell::setup_tray(&handle)?;
+            shell::register_shortcuts(&handle);
+
+            if !launch_minimized {
+                shell::show_main(&handle);
+            }
+            if reopen_float {
+                shell::show_float(&handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| shell::on_window_event(window, event))
+        .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::save_settings,
+            commands::player_open,
+            commands::player_play_index,
+            commands::player_toggle,
+            commands::player_pause,
+            commands::player_next,
+            commands::player_prev,
+            commands::player_seek,
+            commands::player_volume,
+            commands::player_state,
+            commands::get_current_track,
+            commands::get_lyrics_state,
+            commands::lyrics_search,
+            commands::lyrics_select,
+            commands::lyrics_import,
+            commands::providers_status,
+            commands::provider_test,
+            commands::library_scan,
+            commands::library_add_folder,
+            commands::library_remove_folder,
+            commands::cache_stats,
+            commands::cache_clear,
+            commands::window_action,
+            commands::app_info,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building GlassLyrics");
+
+    app.run(|app, event| {
+        // Persist once on a clean shutdown (position/size are only kept in memory while dragging).
+        if let RunEvent::Exit = event {
+            let st = app.state::<AppState>();
+            st.audio.stop();
+            st.save_settings();
+        }
+    });
+}

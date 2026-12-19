@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlassLyrics</title>
+<link rel="stylesheet" href="css/glass.css">
+</head>
+<body>
+  <div class="frame">
+    <div class="titlebar" data-tauri-drag-region>
+      <div class="title" data-tauri-drag-region>GlassLyrics</div>
+      <button class="winbtn" id="w-min" title="Minimize">–</button>
+      <button class="winbtn" id="w-max" title="Maximize">▢</button>
+      <button class="winbtn close" id="w-close" title="Close">✕</button>
+    </div>
+    <div class="shell">
+      <nav class="sidebar" id="nav"></nav>
+      <main class="content" id="page"></main>
+    </div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

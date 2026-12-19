@@ -1,7 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/library"]
-# "src-tauri" is added in Phase 1b once the Tauri shell is written.
+members = ["crates/core", "crates/library", "crates/audio", "src-tauri"]
+# `cargo test` at the root only builds the pure-Rust crates (the Tauri shell needs
+# WebView2/Windows libraries); build the app with `npm run tauri build`.
+default-members = ["crates/core", "crates/library", "crates/audio"]
 
 [profile.release]
 opt-level = "s"

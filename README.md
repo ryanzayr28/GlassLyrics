@@ -1,0 +1,105 @@
+# GlassLyrics
+
+A lightweight Windows desktop lyrics player with a Liquid Glass interface, built with **Rust + Tauri 2** (no Electron, no Python backend).
+
+> **Project status: early build (v0.1).** The core logic is unit-tested. The Windows shell (floating window, tray, shortcuts, audio device) has been written but **has not yet been run on Windows** — see [Verification status](#verification-status). Please report anything that does not behave as described.
+
+## Features
+
+- Local playback of MP3, FLAC, WAV, M4A and OGG with embedded tags and artwork
+- Lyrics from **LRCLIB** (official API), your own `.lrc` files (same name next to the song) and manual `.lrc` import
+- Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
+- Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
+- Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide shortcut
+- Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes
+- System tray, minimize to tray, start with Windows, launch minimized, single instance
+- SQLite lyrics cache (hits kept 90 days, "not found" remembered 6 hours)
+
+## Lyrics providers
+
+| Provider | Status | Why |
+|---|---|---|
+| LRCLIB | **Integrated** | Official public API, no key. Line-synced + plain lyrics. |
+| YouLyPlus / LyricsPlus | Not integrated | Word-level sync exists, but the public instances are built on scraped commercial sources and no usage permission was found. YouLyPlus itself is a browser extension. A self-hosted LyricsPlus (Apache-2.0) opt-in is planned. |
+| Genius | Not integrated | The official API returns metadata and a link, not lyric text. Metadata-only support is planned. |
+| Oldie Lyrics, Lyrics Mania, Lyrics Freak, Song Lyrics, Lyrics Mode, Lyrics.com, RC Lyrics Band, Lyricsify | Not integrated | No documented public API or third-party permission found (research date: 2026-12-18). Using them would mean scraping, which GlassLyrics does not do. "Not found" here means nothing was found, not that the site forbids use. |
+
+The Providers page shows a provider as **Connected** only after a real request to it has succeeded.
+
+**Spotify:** not implemented. Spotify's Developer Policy (section III.5) appears to prohibit combining Spotify content with lyrics, so any Spotify feature would be metadata-only and kept separate from the lyrics engine. Read the policy before building it.
+
+## Install (end users)
+
+1. Open the **Actions** tab on GitHub, open the latest successful *Build Windows installer* run and download the **GlassLyrics-windows-installer** artifact (or a release asset once a `v*` tag has been pushed).
+2. Run the `.exe`. It installs for the current user (no admin rights needed). Windows 11 already includes the WebView2 runtime; the installer fetches it if it is missing.
+3. You do not need Rust, Node.js or any development tools to run the installed app.
+
+## Build it yourself
+
+### Option A — GitHub Actions (nothing to install)
+Push to `main` (or run the workflow manually). The workflow runs the tests and builds the NSIS installer on a Windows runner.
+
+### Option B — on your PC
+Prerequisites (PowerShell):
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install Rustlang.Rustup
+winget install OpenJS.NodeJS.LTS
+rustup default stable-msvc
+```
+
+Then, in the project folder:
+
+```powershell
+npm install
+cargo test                 # unit tests (pure-Rust crates)
+npm run tauri dev          # run the app
+npm run tauri build -- --bundles nsis   # installer: target\release\bundle\nsis\*.exe
+```
+
+## Project layout
+
+```
+crates/core      lyrics model, LRC parser, matching, sync engine, providers, SQLite cache, settings
+crates/library   folder scan, tags/artwork (lofty), sidecar LRC discovery
+crates/audio     playback engine (rodio) on one dedicated thread
+src-tauri        Tauri shell: windows, tray, shortcuts, autostart, commands
+ui               HTML/CSS/JS frontend (no bundler): main window + floating player
+```
+
+Adding a provider = implement `LyricsProvider` in `crates/core/src/providers/` and register it in `src-tauri/src/main.rs`.
+
+## Where data is stored
+
+`%APPDATA%\dev.ryanzayr28.glasslyrics\` — `settings.json` and `cache.sqlite`. Uninstalling does not delete them. API keys: none are needed today; when a keyed provider is added, keys will go to Windows Credential Manager, never to the UI.
+
+## Verification status
+
+**Automated (run in CI on Windows and on Linux during development):** LRC parsing (offsets, multiple tags, word tags, size limits), match scoring, sync lookup/seek, provider fallback and status logic, SQLite cache TTLs, settings validation, folder scanning and tag reading, WAV decoding. The UI was rendered in Chromium against a mocked backend.
+
+**Not yet verified on a real Windows machine — please test and report:**
+
+- [ ] App starts; installer installs and uninstalls cleanly
+- [ ] Opening MP3 / FLAC / WAV / M4A / OGG plays audio; seeking works for each format (MP3/M4A seeking is the likeliest to need a fix)
+- [ ] Live LRCLIB lookup (Providers → Test connection, then play a tagged song)
+- [ ] Floating window: transparent, always on top, drags, resizes, remembers position/size after restart
+- [ ] Backdrop options (CSS / Acrylic / Mica) on Windows 11; rounded corners with Acrylic/Mica
+- [ ] Click-through on, then off again from the tray menu
+- [ ] Global shortcuts (Ctrl+Alt+L show/hide, Ctrl+Alt+P play/pause)
+- [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
+- [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
+
+## Troubleshooting
+
+- **No sound / "no audio output device"** — check the default Windows output device, then reopen the track.
+- **Floating window is opaque or has a rectangular glow** — set Window → Desktop backdrop to *CSS only*.
+- **Click-through is on and the player will not respond** — tray icon → *Toggle click-through*.
+- **Global shortcut does nothing** — another app may own it; change it under General → Keyboard shortcuts.
+- **No lyrics for a track** — check the file has title and artist tags, use Lyrics → Manual search, or import an `.lrc` file.
+- **Build error about MSVC/link.exe** — install the Visual Studio Build Tools C++ workload (see above).
+- **Corrupt settings** — the bad file is kept as `settings.json.bad` and defaults are used.
+
+## Legal
+
+Lyrics are copyrighted by their owners. GlassLyrics fetches them only from services with a public API intended for this use, and from files you provide. It does not scrape websites or bypass access controls.

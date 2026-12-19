@@ -1,0 +1,16 @@
+[package]
+name = "glasslyrics-audio"
+version = "0.1.0"
+edition = "2021"
+description = "Local audio playback engine (rodio) running on one dedicated thread"
+
+[features]
+default = ["playback"]
+# Opening the audio device needs OS audio libraries (ALSA on Linux); the Windows build always enables it.
+playback = ["rodio/playback"]
+
+[dependencies]
+rodio = { version = "0.23", default-features = false, features = ["flac", "mp3", "mp4", "vorbis", "wav"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,293 @@
+//! Tauri commands called by the frontend. Thin wrappers over the tested crates.
+
+use crate::lyrics as lyr;
+use crate::playback::{self, PlayerState};
+use crate::shell;
+use crate::state::{AppState, LyricsUpdate};
+use glasslyrics_core::catalog::unsupported_providers;
+use glasslyrics_core::engine::ProviderStatus;
+use glasslyrics_core::model::{Lyrics, TrackQuery};
+use glasslyrics_core::settings::Settings;
+use glasslyrics_library as library;
+use serde::Serialize;
+use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+type Res<T> = Result<T, String>;
+
+// ---------- settings ----------
+
+#[tauri::command]
+pub fn get_settings(st: State<AppState>) -> Settings {
+    st.settings.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub async fn save_settings(app: AppHandle, st: State<'_, AppState>, mut settings: Settings) -> Res<Settings> {
+    settings.sanitize();
+    let prev = st.settings.lock().unwrap().clone();
+    // The backend owns live window geometry; the UI must not overwrite it with stale values.
+    settings.window.x = prev.window.x;
+    settings.window.y = prev.window.y;
+    settings.window.width = prev.window.width;
+    settings.window.height = prev.window.height;
+    settings.window.visible = prev.window.visible;
+    if prev.window.mode != settings.window.mode {
+        let (w, h) = shell::mode_size(&settings.window.mode);
+        settings.window.width = w;
+        settings.window.height = h;
+    }
+    *st.settings.lock().unwrap() = settings.clone();
+
+    {
+        let mut engine = st.engine.write().await;
+        let order = settings.providers.order.clone();
+        engine.set_priority(&order);
+        for info in engine.statuses(vec![]) {
+            engine.set_enabled(&info.info.id, !settings.providers.disabled.contains(&info.info.id));
+        }
+    }
+    shell::apply_settings(&app, &prev, &settings);
+    st.save_settings();
+    let _ = app.emit("settings-changed", settings.clone());
+    Ok(settings)
+}
+
+// ---------- player ----------
+
+#[tauri::command]
+pub async fn player_open(app: AppHandle, st: State<'_, AppState>, paths: Vec<String>, autoplay: bool) -> Res<library::TrackInfo> {
+    let items: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| library::is_audio(p)).collect();
+    if items.is_empty() {
+        return Err("No supported audio files (MP3, FLAC, WAV, M4A, OGG).".into());
+    }
+    let first = items[0].clone();
+    {
+        let mut q = st.queue.lock().unwrap();
+        q.items = items;
+        q.index = Some(0);
+    }
+    playback::load_track(&app, first, autoplay).await
+}
+
+#[tauri::command]
+pub async fn player_play_index(app: AppHandle, st: State<'_, AppState>, index: usize) -> Res<library::TrackInfo> {
+    let path = {
+        let mut q = st.queue.lock().unwrap();
+        let p = q.items.get(index).cloned().ok_or("index out of range")?;
+        q.index = Some(index);
+        p
+    };
+    playback::load_track(&app, path, true).await
+}
+
+#[tauri::command]
+pub fn player_toggle(app: AppHandle) {
+    shell::toggle_play(&app);
+}
+
+#[tauri::command]
+pub fn player_pause(app: AppHandle, st: State<AppState>) {
+    st.audio.pause();
+    playback::emit_player_state(&app);
+}
+
+#[tauri::command]
+pub async fn player_next(app: AppHandle) -> Res<()> {
+    playback::advance(&app, 1).await
+}
+
+#[tauri::command]
+pub async fn player_prev(app: AppHandle, st: State<'_, AppState>) -> Res<()> {
+    // Standard behaviour: restart the track if more than 3 s in, otherwise go back.
+    if st.audio.snapshot().position_ms > 3000 {
+        return player_seek(app, st, 0);
+    }
+    playback::advance(&app, -1).await
+}
+
+#[tauri::command]
+pub fn player_seek(app: AppHandle, st: State<AppState>, ms: u64) -> Res<()> {
+    st.audio.seek_ms(ms)?;
+    playback::emit_player_state(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn player_volume(app: AppHandle, st: State<AppState>, volume: f32) {
+    st.audio.set_volume(volume);
+    playback::emit_player_state(&app);
+}
+
+/// Position source for lyric sync. The UI interpolates between these samples and re-anchors on each one.
+#[tauri::command]
+pub fn player_state(app: AppHandle) -> PlayerState {
+    playback::player_state(&app)
+}
+
+#[derive(Serialize)]
+pub struct CurrentTrack {
+    track: Option<library::TrackInfo>,
+    artwork: Option<String>,
+    queue_len: usize,
+    queue_index: Option<usize>,
+}
+
+#[tauri::command]
+pub fn get_current_track(st: State<AppState>) -> CurrentTrack {
+    let q = st.queue.lock().unwrap();
+    CurrentTrack { track: st.track.lock().unwrap().clone(), artwork: st.artwork.lock().unwrap().clone(), queue_len: q.items.len(), queue_index: q.index }
+}
+
+// ---------- lyrics ----------
+
+#[tauri::command]
+pub fn get_lyrics_state(st: State<AppState>) -> LyricsUpdate {
+    st.lyrics.lock().unwrap().clone()
+}
+
+/// Manual search: returns every plausible version so the user can choose.
+#[tauri::command]
+pub async fn lyrics_search(app: AppHandle, st: State<'_, AppState>, title: String, artist: String) -> Res<LyricsUpdate> {
+    if title.trim().is_empty() || artist.trim().is_empty() {
+        return Err("Enter both a title and an artist.".into());
+    }
+    let (album, duration) = st.track.lock().unwrap().as_ref().map(|t| (t.album.clone(), t.duration_secs)).unwrap_or((None, None));
+    let q = TrackQuery { title, artist, album, duration_secs: duration, isrc: None };
+    let (cands, errors) = st.engine.read().await.search_all(&q).await;
+    let update = if cands.is_empty() {
+        let msg = if errors.is_empty() { "No lyrics found." } else { "Lyrics providers could not be reached." };
+        LyricsUpdate { status: if errors.is_empty() { "none" } else { "error" }.into(), errors, message: Some(msg.into()), ..Default::default() }
+    } else {
+        LyricsUpdate { status: "choose".into(), candidates: cands, errors, message: Some("Pick the correct version.".into()), ..Default::default() }
+    };
+    lyr::set_update(&app, update.clone());
+    Ok(update)
+}
+
+#[tauri::command]
+pub fn lyrics_select(app: AppHandle, lyrics: Lyrics) {
+    lyr::apply_choice(&app, lyrics);
+}
+
+#[tauri::command]
+pub async fn lyrics_import(app: AppHandle, st: State<'_, AppState>, path: String) -> Res<()> {
+    let track = st.track.lock().unwrap().clone().ok_or("Open a track first.")?;
+    let p = PathBuf::from(&path);
+    if !p.extension().map(|e| e.eq_ignore_ascii_case("lrc")).unwrap_or(false) {
+        return Err("Only .lrc files can be imported.".into());
+    }
+    let text = library::read_lrc_file(&p)?;
+    let l = lyr::lyrics_from_lrc(&text, &track, "lrc-import", Some(path))?;
+    lyr::apply_choice(&app, l);
+    Ok(())
+}
+
+// ---------- providers ----------
+
+#[tauri::command]
+pub async fn providers_status(st: State<'_, AppState>) -> Res<Vec<ProviderStatus>> {
+    Ok(st.engine.read().await.statuses(unsupported_providers()))
+}
+
+#[tauri::command]
+pub async fn provider_test(st: State<'_, AppState>, id: String) -> Res<Vec<ProviderStatus>> {
+    // The result (success or failure) is recorded in the engine's status either way.
+    let _ = st.engine.read().await.test_provider(&id).await;
+    Ok(st.engine.read().await.statuses(unsupported_providers()))
+}
+
+// ---------- library ----------
+
+#[tauri::command]
+pub async fn library_scan(st: State<'_, AppState>) -> Res<Vec<library::TrackInfo>> {
+    let folders: Vec<PathBuf> = st.settings.lock().unwrap().library.folders.iter().map(PathBuf::from).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        library::scan_folders(&folders).iter().filter_map(|p| library::read_track(p).ok()).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn library_add_folder(app: AppHandle, st: State<AppState>, path: String) -> Res<()> {
+    if !PathBuf::from(&path).is_dir() {
+        return Err("Not a folder.".into());
+    }
+    {
+        let mut s = st.settings.lock().unwrap();
+        if !s.library.folders.contains(&path) {
+            s.library.folders.push(path);
+        }
+    }
+    st.save_settings();
+    let _ = app.emit("settings-changed", st.settings.lock().unwrap().clone());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn library_remove_folder(app: AppHandle, st: State<AppState>, path: String) {
+    st.settings.lock().unwrap().library.folders.retain(|f| f != &path);
+    st.save_settings();
+    let _ = app.emit("settings-changed", st.settings.lock().unwrap().clone());
+}
+
+// ---------- cache / windows / app ----------
+
+#[derive(Serialize)]
+pub struct CacheInfo {
+    hits: u64,
+    misses: u64,
+    bytes: u64,
+}
+
+#[tauri::command]
+pub fn cache_stats(st: State<AppState>) -> CacheInfo {
+    let s = st.cache.stats();
+    CacheInfo { hits: s.hits, misses: s.misses, bytes: s.bytes }
+}
+
+#[tauri::command]
+pub fn cache_clear(st: State<AppState>) {
+    st.cache.clear();
+}
+
+#[tauri::command]
+pub fn window_action(app: AppHandle, action: String) {
+    match action.as_str() {
+        "show-main" => shell::show_main(&app),
+        "toggle-float" => shell::toggle_float(&app),
+        "show-float" => shell::show_float(&app),
+        "hide-float" => shell::hide_float(&app),
+        "main-minimize" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.minimize();
+            }
+        }
+        "main-close" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.close();
+            }
+        }
+        "main-maximize" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() };
+            }
+        }
+        "float-click-through-off" => shell::set_click_through(&app, false),
+        "quit" => app.exit(0),
+        _ => {}
+    }
+}
+
+#[derive(Serialize)]
+pub struct AppInfo {
+    name: &'static str,
+    version: &'static str,
+    data_dir: String,
+}
+
+#[tauri::command]
+pub fn app_info(app: AppHandle) -> AppInfo {
+    AppInfo { name: "GlassLyrics", version: env!("CARGO_PKG_VERSION"), data_dir: app.path().app_data_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() }
+}

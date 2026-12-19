@@ -1,0 +1,100 @@
+// Shared helpers for both windows. No external data is ever inserted with innerHTML.
+const T = window.__TAURI__;
+export const invoke = (cmd, args) => T.core.invoke(cmd, args);
+export const listen = (name, cb) => T.event.listen(name, (e) => cb(e.payload));
+export const dialog = T.dialog;
+
+export const AUDIO_EXT = ['mp3', 'flac', 'wav', 'm4a', 'ogg'];
+
+export function el(tag, props = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+}
+
+export function fmtTime(ms) {
+  if (ms == null || !isFinite(ms)) return '–:––';
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Push appearance settings into CSS custom properties (clamped again server-side). */
+export function applyAppearance(s) {
+  const a = s.appearance;
+  const r = document.documentElement;
+  r.dataset.theme = a.theme;
+  r.dataset.anim = a.animation;
+  const set = (k, v) => r.style.setProperty(k, v);
+  set('--accent', a.accent);
+  set('--font', a.font_family);
+  set('--fs', `${a.font_size}px`);
+  set('--fw', String(a.font_weight));
+  set('--text', a.text_color);
+  set('--active', a.active_color);
+  set('--bg-alpha', String(a.bg_opacity));
+  set('--blur', `${a.blur}px`);
+  set('--border-alpha', String(a.border_opacity));
+  set('--radius', `${a.corner_radius}px`);
+  set('--lh', String(a.line_spacing));
+  set('--align', a.align);
+  set('--win-opacity', String(s.window.opacity));
+  r.dataset.artbg = a.artwork_background ? '1' : '0';
+}
+
+/** Player position clock. The player is the reference; we only interpolate between its samples. */
+export class PlayerClock {
+  constructor() { this.pos = 0; this.playing = false; this.t = performance.now(); this.duration = null; this.loaded = false; }
+  set(s) { this.pos = s.position_ms; this.playing = s.playing; this.duration = s.duration_ms; this.loaded = s.loaded; this.t = performance.now(); }
+  now() { return this.playing ? this.pos + (performance.now() - this.t) : this.pos; }
+}
+
+/**
+ * Keeps the clock aligned with the audio player: re-anchors on every backend event, and polls
+ * (every 500 ms) only while playing and visible. When paused or hidden there is no timer at all.
+ */
+export function startClockSync(clock, onChange) {
+  let timer = null;
+  const apply = (s) => { clock.set(s); onChange(); reschedule(); };
+  const poll = async () => { try { apply(await invoke('player_state')); } catch { /* backend busy */ } };
+  function reschedule() {
+    const want = clock.playing && !document.hidden;
+    if (want && !timer) timer = setInterval(poll, 500);
+    if (!want && timer) { clearInterval(timer); timer = null; }
+  }
+  listen('player-state', apply);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); reschedule(); });
+  poll();
+  return poll;
+}
+
+/** Line/word lookup by playback position. Same algorithm as the tested Rust SyncEngine. */
+export class LyricSync {
+  constructor(lyrics) {
+    this.lyrics = lyrics;
+    this.synced = !!lyrics && (lyrics.sync === 'line' || lyrics.sync === 'word') && lyrics.lines.some((l) => l.start_ms != null);
+    this.lines = this.synced ? lyrics.lines.filter((l) => l.start_ms != null) : (lyrics ? lyrics.lines : []);
+    this.starts = this.synced ? this.lines.map((l) => l.start_ms) : [];
+  }
+  static upper(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m + 1; else hi = m; } return lo; }
+  stateAt(ms) {
+    if (!this.synced) return { line: -1, word: -1, progress: 0 };
+    const idx = LyricSync.upper(this.starts, ms);
+    if (idx === 0) return { line: -1, word: -1, progress: 0 };
+    const li = idx - 1, line = this.lines[li];
+    let word = -1, progress = 0;
+    if (line.words && line.words.length) {
+      const wi = Math.max(0, LyricSync.upper(line.words.map((w) => w.start_ms), ms) - 1);
+      const w = line.words[wi];
+      if (ms >= w.start_ms) { word = wi; progress = Math.min(1, Math.max(0, (ms - w.start_ms) / Math.max(1, w.end_ms - w.start_ms))); }
+    } else if (line.end_ms != null) {
+      progress = Math.min(1, Math.max(0, (ms - line.start_ms) / Math.max(1, line.end_ms - line.start_ms)));
+    }
+    return { line: li, word, progress };
+  }
+}
