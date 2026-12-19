@@ -11,6 +11,13 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "winrt")]
 mod win;
 
+/// Cover image as published by the playing app (usually JPEG or PNG).
+#[derive(Debug, PartialEq)]
+pub struct Artwork {
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MediaSnapshot {
     pub app_id: String,
@@ -22,6 +29,8 @@ pub struct MediaSnapshot {
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
     pub captured: Instant,
+    /// Fetched once per song (and retried a few times if the app publishes it late).
+    pub artwork: Option<Arc<Artwork>>,
 }
 
 impl MediaSnapshot {
@@ -36,6 +45,15 @@ impl MediaSnapshot {
             _ => p,
         }
     }
+}
+
+#[cfg(feature = "winrt")]
+fn fetch_artwork() -> Option<Arc<Artwork>> {
+    win::thumbnail().ok().flatten().map(Arc::new)
+}
+#[cfg(not(feature = "winrt"))]
+fn fetch_artwork() -> Option<Arc<Artwork>> {
+    None
 }
 
 /// Same song? (Position/status changes do not count.)
@@ -94,6 +112,7 @@ impl SysMedia {
                 win::init();
                 let mut enabled = false;
                 let mut poll_now = false;
+                let mut art_tries = 0u8;
                 loop {
                     let msg = if enabled && !poll_now {
                         match rx.recv_timeout(Duration::from_millis(1000)) {
@@ -131,18 +150,35 @@ impl SysMedia {
                         continue;
                     }
                     #[cfg(feature = "winrt")]
-                    let fresh = win::poll().unwrap_or(None);
+                    let mut fresh = win::poll().unwrap_or(None);
                     #[cfg(not(feature = "winrt"))]
-                    let fresh: Option<MediaSnapshot> = None;
+                    let mut fresh: Option<MediaSnapshot> = None;
 
                     let prev = shared.lock().unwrap().clone();
+                    // Cover art: reuse it for the same song; otherwise fetch (a few retries, as some apps publish it late).
+                    if let Some(f) = fresh.as_mut() {
+                        match &prev {
+                            Some(p) if same_track(p, f) => {
+                                f.artwork = p.artwork.clone();
+                                if f.artwork.is_none() && art_tries < 5 {
+                                    art_tries += 1;
+                                    f.artwork = fetch_artwork();
+                                }
+                            }
+                            _ => {
+                                art_tries = 1;
+                                f.artwork = fetch_artwork();
+                            }
+                        }
+                    }
                     let (changed, track_changed) = match (&prev, &fresh) {
                         (None, None) => (false, false),
                         (None, Some(_)) | (Some(_), None) => (true, true),
                         (Some(a), Some(b)) => {
                             let same = same_track(a, b);
                             let jumped = (a.position_at(b.captured) as i64 - b.position_ms as i64).abs() > 2500;
-                            (!same || a.playing != b.playing || jumped, !same)
+                            let art_arrived = a.artwork.is_none() && b.artwork.is_some();
+                            (!same || a.playing != b.playing || jumped || art_arrived, !same)
                         }
                     };
                     *shared.lock().unwrap() = fresh.clone();
@@ -178,7 +214,7 @@ mod tests {
     use super::*;
 
     fn snap(title: &str, playing: bool, pos: u64, dur: Option<u64>) -> MediaSnapshot {
-        MediaSnapshot { app_id: "Spotify.exe".into(), title: title.into(), artist: "A".into(), album: String::new(), playing, position_ms: pos, duration_ms: dur, captured: Instant::now() }
+        MediaSnapshot { app_id: "Spotify.exe".into(), title: title.into(), artist: "A".into(), album: String::new(), playing, position_ms: pos, duration_ms: dur, captured: Instant::now(), artwork: None }
     }
 
     #[test]

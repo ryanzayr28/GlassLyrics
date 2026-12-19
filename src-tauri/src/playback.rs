@@ -46,13 +46,27 @@ struct TrackChanged {
     artwork: Option<String>,
 }
 
-fn artwork_data_url(path: &std::path::Path) -> Option<String> {
-    let (mime, bytes) = library::read_artwork(path)?;
-    // Only well-known image types are passed on to the UI.
-    if !matches!(mime.as_str(), "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/bmp") {
+/// Only well-known image types are passed on to the UI. If the mime type is missing, sniff the header.
+fn data_url(mime: &str, bytes: &[u8]) -> Option<String> {
+    let sniffed = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        ""
+    };
+    let mime = if matches!(mime, "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/bmp") { mime } else { sniffed };
+    if mime.is_empty() {
         return None;
     }
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+fn artwork_data_url(path: &std::path::Path) -> Option<String> {
+    let (mime, bytes) = library::read_artwork(path)?;
+    data_url(&mime, &bytes)
 }
 
 /// Load a file, make it the current track, and start the lyrics lookup.
@@ -133,9 +147,10 @@ pub fn sys_changed(app: &AppHandle, snap: Option<glasslyrics_sysmedia::MediaSnap
                     has_artwork: false,
                     has_lrc: false,
                 };
+                let art = s.artwork.as_ref().and_then(|a| data_url(&a.mime, &a.bytes));
                 *st.track.lock().unwrap() = Some(info.clone());
-                *st.artwork.lock().unwrap() = None;
-                let _ = app.emit("track-changed", TrackChanged { track: Some(info), artwork: None });
+                *st.artwork.lock().unwrap() = art.clone();
+                let _ = app.emit("track-changed", TrackChanged { track: Some(info), artwork: art });
                 emit_player_state(app);
                 let app2 = app.clone();
                 tauri::async_runtime::spawn(async move { crate::lyrics::lookup_for_current(app2, generation).await });
@@ -149,6 +164,16 @@ pub fn sys_changed(app: &AppHandle, snap: Option<glasslyrics_sysmedia::MediaSnap
             }
         }
     } else {
+        // Same song: the cover may have arrived after the title (some apps publish it late).
+        if let Some(a) = snap.as_ref().and_then(|s| s.artwork.as_ref()) {
+            if st.artwork.lock().unwrap().is_none() {
+                if let Some(url) = data_url(&a.mime, &a.bytes) {
+                    *st.artwork.lock().unwrap() = Some(url.clone());
+                    let track = st.track.lock().unwrap().clone();
+                    let _ = app.emit("track-changed", TrackChanged { track, artwork: Some(url) });
+                }
+            }
+        }
         emit_player_state(app);
     }
 }

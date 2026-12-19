@@ -15,8 +15,10 @@ let pageCtl = null; // per-page live-update hooks
 // ---------- settings ----------
 let saveTimer = 0;
 function change(mutator) {
+  const before = settings.appearance.lyric_style;
   mutator(settings);
   applyAppearance(settings);
+  if (settings.appearance.lyric_style !== before && pageCtl && pageCtl.restyle) pageCtl.restyle();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { try { settings = await invoke('save_settings', { settings }); } catch (e) { toast(String(e)); } }, 250);
 }
@@ -186,8 +188,13 @@ function pageAppearance() {
   const a = settings.appearance;
   const lv = el('div', { class: 'lv', style: 'width:100%' });
   const view = new LyricsView(lv, 'list');
-  view.setUpdate({ status: 'found', lyrics: { sync: 'line', instrumental: false, lines: ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in'].map((text, i) => ({ start_ms: i * 1000, end_ms: (i + 1) * 1000, text, words: [] })) } });
-  view.tick(1500, true);
+  const demo = { status: 'found', lyrics: { sync: 'line', instrumental: false, lines: ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in', 'Then the song carries on'].map((text, i) => ({ start_ms: i * 2400, end_ms: (i + 1) * 2400, text, words: [] })) } };
+  view.setUpdate(demo);
+  // The preview plays a short loop so every lyric style can be seen in motion; it stops when you leave this page.
+  let raf = 0, t0 = performance.now();
+  const loop = () => { view.tick((performance.now() - t0) % 9600); raf = requestAnimationFrame(loop); };
+  loop();
+  pageCtl = { restyle: () => view.restyle(), dispose: () => cancelAnimationFrame(raf) };
   const A = (k) => () => a[k];
   const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
   return [el('h1', { text: 'Appearance' }),
@@ -195,6 +202,8 @@ function pageAppearance() {
     el('div', { class: 'grid2' },
       card('Theme',
         select('Theme', [['dark', 'Dark Liquid Glass'], ['light', 'Light Liquid Glass']], A('theme'), S('theme')),
+        select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep']], A('lyric_style'), S('lyric_style')),
+        el('div', { class: 'muted', text: 'Word lift and Plain sweep use word timing when a song has it; otherwise word timing is estimated from the line.' }),
         color('Accent color', A('accent'), S('accent')),
         color('Lyric color', A('text_color'), S('text_color')),
         color('Active lyric color', A('active_color'), S('active_color')),
@@ -205,7 +214,8 @@ function pageAppearance() {
         slider('Border opacity', 0, 1, 0.01, A('border_opacity'), S('border_opacity')),
         slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px'))),
     card('Typography',
-      textRow('Font family', A('font_family'), S('font_family'), 'Any installed font, e.g. "Segoe UI Variable Display", sans-serif'),
+      select('Font preset', FONT_PRESETS.map(([id, label]) => [id, label]), () => (FONT_PRESETS.find(([, , v]) => v === a.font_family) || ['custom'])[0], (id) => { const f = FONT_PRESETS.find(([k]) => k === id); if (f && f[2]) { change((s) => { s.appearance.font_family = f[2]; }); show('Appearance'); } }),
+      textRow('Font family', A('font_family'), S('font_family'), 'SF Pro Display is used when installed (Apple does not allow bundling it); otherwise the bundled Inter, which looks very similar.'),
       slider('Font size', 12, 72, 1, A('font_size'), S('font_size'), 'px'),
       slider('Font weight', 100, 900, 100, A('font_weight'), S('font_weight')),
       slider('Line spacing', 1, 3, 0.05, A('line_spacing'), S('line_spacing')),
@@ -281,9 +291,16 @@ function pageGeneral() {
     card('About', about, el('div', { class: 'muted', text: 'Lyrics from LRCLIB (lrclib.net). Local LRC files and your own imports always take priority.' }))];
 }
 
+const FONT_PRESETS = [
+  ['sf', 'SF Pro Display look (Inter fallback)', '"SF Pro Display", "Inter Variable", Inter, "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", system-ui, sans-serif'],
+  ['segoe', 'Segoe UI Variable', '"Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", system-ui, sans-serif'],
+  ['serif', 'Georgia (serif)', 'Georgia, "Times New Roman", serif'],
+  ['custom', 'Custom (edit below)', ''],
+];
 const BUILDERS = { Home: pageHome, Lyrics: pageLyrics, Providers: pageProviders, Appearance: pageAppearance, Window: pageWindow, Library: pageLibrary, General: pageGeneral };
 
 function show(name) {
+  if (pageCtl && pageCtl.dispose) pageCtl.dispose();
   current = name; pageCtl = null;
   [...nav.children].forEach((b) => b.classList.toggle('on', b.textContent === name));
   page.replaceChildren(...BUILDERS[name]());
@@ -308,7 +325,9 @@ async function init() {
   listen('track-changed', (p) => { track = p.track; artwork = p.artwork; if (current === 'Lyrics') show('Lyrics'); kick(); });
   listen('lyrics-update', (u) => { lyricsState = u; if (pageCtl && pageCtl.lyrics) pageCtl.lyrics(u); });
   listen('settings-changed', (s) => {
+    const styleChanged = settings.appearance.lyric_style !== s.appearance.lyric_style;
     settings = s; applyAppearance(s);
+    if (styleChanged && pageCtl && pageCtl.restyle) pageCtl.restyle();
     if (pageCtl && pageCtl.settings) pageCtl.settings();
     // Switches like click-through can change from the tray; refresh the Window page if open.
     if (current === 'Window') show('Window');

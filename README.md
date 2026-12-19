@@ -12,6 +12,8 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
 - Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide shortcut
+- Four lyric styles (Appearance → Lyric style): **Rise & glow**, **Shimmer sweep**, **Word lift**, **Plain sweep**. Word lift and Plain sweep use real word timing when a song has it and estimate it from the line otherwise.
+- Cover art is read from the audio file's tags, or from the other app when following Spotify/browsers, and feeds the artwork background.
 - Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes
 - System tray, minimize to tray, start with Windows, launch minimized, single instance
 - SQLite lyrics cache (hits kept 90 days, "not found" remembered 6 hours)
@@ -72,6 +74,10 @@ ui               HTML/CSS/JS frontend (no bundler): main window + floating playe
 
 Adding a provider = implement `LyricsProvider` in `crates/core/src/providers/` and register it in `src-tauri/src/main.rs`.
 
+## Font
+
+Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is installed. Apple does not permit redistributing SF Pro, so GlassLyrics cannot ship it; it falls back to the bundled **Inter** (SIL Open Font License, see `ui/fonts/`), which looks very similar. To use the real SF Pro, install it from Apple's developer site (https://developer.apple.com/fonts/) on your PC; it is picked up automatically. Chinese, Japanese and Korean lyrics use the Windows system fonts.
+
 ## Where data is stored
 
 `%APPDATA%\dev.ryanzayr28.glasslyrics\` — `settings.json` and `cache.sqlite`. Uninstalling does not delete them. API keys: none are needed today; when a keyed provider is added, keys will go to Windows Credential Manager, never to the UI.
@@ -90,6 +96,8 @@ Adding a provider = implement `LyricsProvider` in `crates/core/src/providers/` a
 - [ ] Click-through on, then off again from the tray menu
 - [ ] Global shortcuts (Ctrl+Alt+L show/hide, Ctrl+Alt+P play/pause)
 - [ ] Music source → *Follow another app*: start Spotify, check title/artist appear, lyrics match, pause/next buttons control Spotify, and lyrics stay in sync after you seek inside Spotify
+- [ ] Following Spotify: the album cover appears and the artwork background follows it
+- [ ] Lyric styles: each of the four looks right in the floating window
 - [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
 - [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
 

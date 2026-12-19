@@ -30,6 +30,7 @@ export function applyAppearance(s) {
   const r = document.documentElement;
   r.dataset.theme = a.theme;
   r.dataset.anim = a.animation;
+  r.dataset.lstyle = a.lyric_style;
   const set = (k, v) => r.style.setProperty(k, v);
   set('--accent', a.accent);
   set('--font', a.font_family);
@@ -83,11 +84,12 @@ export class LyricSync {
   }
   static upper(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m + 1; else hi = m; } return lo; }
   stateAt(ms) {
-    if (!this.synced) return { line: -1, word: -1, progress: 0 };
+    if (!this.synced) return { line: -1, word: -1, progress: 0, lineProgress: 0 };
     const idx = LyricSync.upper(this.starts, ms);
-    if (idx === 0) return { line: -1, word: -1, progress: 0 };
+    if (idx === 0) return { line: -1, word: -1, progress: 0, lineProgress: 0 };
     const li = idx - 1, line = this.lines[li];
     let word = -1, progress = 0;
+    const lineProgress = line.end_ms != null ? Math.min(1, Math.max(0, (ms - line.start_ms) / Math.max(1, line.end_ms - line.start_ms))) : 0;
     if (line.words && line.words.length) {
       const wi = Math.max(0, LyricSync.upper(line.words.map((w) => w.start_ms), ms) - 1);
       const w = line.words[wi];
@@ -95,6 +97,6 @@ export class LyricSync {
     } else if (line.end_ms != null) {
       progress = Math.min(1, Math.max(0, (ms - line.start_ms) / Math.max(1, line.end_ms - line.start_ms)));
     }
-    return { line: li, word, progress };
+    return { line: li, word, progress, lineProgress };
   }
 }

@@ -1,11 +1,12 @@
 //! Windows implementation (Windows.Media.Control). Runs on the polling thread only.
 
-use crate::{adjust_for_age, Control, MediaSnapshot};
+use crate::{adjust_for_age, Artwork, Control, MediaSnapshot};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
+use windows::Storage::Streams::DataReader;
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 
 const TICKS_PER_MS: i64 = 10_000;
@@ -53,7 +54,7 @@ pub fn poll() -> windows::core::Result<Option<MediaSnapshot>> {
     let age_ms = if last_updated > 0 { (now_ticks() - last_updated) / TICKS_PER_MS } else { 0 };
     let position_ms = adjust_for_age((position - start) / TICKS_PER_MS, age_ms, playing, duration_ms);
 
-    Ok(Some(MediaSnapshot { app_id, title, artist, album, playing, position_ms, duration_ms, captured: Instant::now() }))
+    Ok(Some(MediaSnapshot { app_id, title, artist, album, playing, position_ms, duration_ms, captured: Instant::now(), artwork: None }))
 }
 
 pub fn control(c: Control) -> windows::core::Result<()> {
@@ -65,4 +66,23 @@ pub fn control(c: Control) -> windows::core::Result<()> {
     };
     let _ = op.join()?;
     Ok(())
+}
+
+/// Cover image of the current session. Capped at 8 MB so a broken app cannot make us allocate a lot.
+pub fn thumbnail() -> windows::core::Result<Option<Artwork>> {
+    const MAX_BYTES: u64 = 8 * 1024 * 1024;
+    let Some(session) = current_session()? else { return Ok(None) };
+    let props = session.TryGetMediaPropertiesAsync()?.join()?;
+    let Ok(thumb) = props.Thumbnail() else { return Ok(None) };
+    let stream = thumb.OpenReadAsync()?.join()?;
+    let size = stream.Size()?;
+    if size == 0 || size > MAX_BYTES {
+        return Ok(None);
+    }
+    let reader = DataReader::CreateDataReader(&stream)?;
+    reader.LoadAsync(size as u32)?.join()?;
+    let mut bytes = vec![0u8; size as usize];
+    reader.ReadBytes(&mut bytes)?;
+    let mime = stream.ContentType().map(|c| c.to_string()).unwrap_or_default();
+    Ok(Some(Artwork { mime, bytes }))
 }

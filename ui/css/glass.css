@@ -2,8 +2,8 @@
 :root {
   --accent: #7c8cff;
   --accent-2: #b08cff;
-  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --fs: 24px; --fw: 600; --lh: 1.5; --align: center;
+  --font: "SF Pro Display", "Inter Variable", Inter, "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", system-ui, sans-serif;
+  --fs: 24px; --fw: 700; --lh: 1.5; --align: center;
   --text: #ffffffb3; --active: #ffffff;
   --bg-alpha: .45; --blur: 24px; --border-alpha: .18; --radius: 22px; --win-opacity: 1;
   --ink: #f4f5ff; --ink-dim: #f4f5ffa6; --ink-faint: #f4f5ff66;
@@ -110,12 +110,34 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .lv-line { padding: .12em .5em; opacity: .55; transition: opacity .3s, color .3s, transform .3s; transform-origin: var(--align) center; }
 :root[data-anim="none"] .lv-line { transition: none; }
 .lv-line.near { opacity: .75; }
-.lv-line.active { opacity: 1; color: var(--active); transform: scale(1.04); text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
+.lv-line { --lp: 0; }
+.lv-line.active { opacity: 1; color: var(--active); }
 .lv-inner.plain .lv-line { opacity: .9; transform: none; }
 .lv-msg { opacity: .7; padding: 1em; font-size: .7em; }
-.lv-word { --p: 0; background: linear-gradient(90deg, var(--active) calc(var(--p) * 100%), color-mix(in srgb, var(--active) 45%, transparent) calc(var(--p) * 100%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lv-line:not(.active) .lv-word { background: none; color: inherit; }
-.lv-line.past .lv-word { background: none; color: inherit; }
+
+/* ---- lyric styles (Appearance → Lyric style) ---- */
+/* Rise & glow: the active line floats up slightly and glows */
+:root[data-lstyle="rise_glow"] .lv-line.active { transform: translateY(-3px) scale(1.05); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 8px rgba(255, 255, 255, .35); }
+/* Shimmer sweep: a bright band travels across the active line while it is sung */
+:root[data-lstyle="shimmer"] .lv-line.active {
+  transform: scale(1.03);
+  background-image: linear-gradient(100deg, var(--active) calc(var(--lp) * 130% - 28%), color-mix(in srgb, #fff 80%, var(--accent)) calc(var(--lp) * 130% - 14%), color-mix(in srgb, var(--active) 50%, transparent) calc(var(--lp) * 130%));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+/* Word lift: each word rises as it is sung (uses word timing; estimated from the line when a song only has line timing) */
+:root[data-lstyle="word_lift"] .lv-word { display: inline-block; white-space: pre; transition: transform .3s cubic-bezier(.2, .9, .3, 1.25), color .3s, text-shadow .3s; }
+:root[data-lstyle="word_lift"] .lv-line.active .lv-word { color: color-mix(in srgb, var(--active) 42%, transparent); }
+:root[data-lstyle="word_lift"] .lv-line.active .lv-word.sung { color: var(--active); }
+:root[data-lstyle="word_lift"] .lv-line.active .lv-word.cur { transform: translateY(-5px); text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent); }
+/* Plain sweep: a simple left-to-right colour wipe, no glow or movement */
+:root[data-lstyle="plain_sweep"] .lv-line.active {
+  transform: none;
+  background-image: linear-gradient(90deg, var(--active) calc(var(--lp) * 100%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--lp) * 100%));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+:root[data-lstyle="plain_sweep"] .lv-line.has-words.active { background: none; color: transparent; }
+:root[data-lstyle="plain_sweep"] .lv-line.active .lv-word { --p: 0; background-image: linear-gradient(90deg, var(--active) calc(var(--p) * 100%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--p) * 100%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .preview { height: 190px; border-radius: calc(var(--radius) * .75); border: 1px solid var(--edge); background: linear-gradient(135deg, #22264a, #3a2456); display: grid; place-items: center; }
 .preview .lv { width: 100%; }

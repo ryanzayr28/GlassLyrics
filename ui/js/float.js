@@ -66,8 +66,10 @@ async function init() {
   listen('lyrics-update', (u) => { view.setUpdate(u); view.tick(clock.now(), true); });
   listen('settings-changed', (s) => {
     const modeChanged = !settings || s.window.mode !== settings.window.mode;
+    const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
     settings = s;
     applyAppearance(s);
+    if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }
     if (modeChanged) setMode(s.window.mode);
   });
 }

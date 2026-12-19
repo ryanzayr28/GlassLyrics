@@ -22,17 +22,24 @@ pub struct Appearance {
     pub line_spacing: f32,
     pub align: String,     // "left" | "center" | "right"
     pub animation: String, // "smooth" | "fade" | "none"
+    /// "rise_glow" | "shimmer" | "word_lift" | "plain_sweep"
+    pub lyric_style: String,
     pub artwork_background: bool,
 }
+
+/// Apple Music lyrics use SF Pro Display. Apple's font cannot be redistributed, so we list it first
+/// (used when installed) and fall back to the bundled Inter, which has a very similar look.
+pub const DEFAULT_FONT: &str = "\"SF Pro Display\", \"Inter Variable\", Inter, \"Segoe UI Variable Display\", \"Segoe UI\", \"Microsoft YaHei UI\", \"Yu Gothic UI\", \"Malgun Gothic\", system-ui, sans-serif";
+const OLD_DEFAULT_FONT: &str = "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif";
 
 impl Default for Appearance {
     fn default() -> Self {
         Self {
             theme: "dark".into(),
             accent: "#7c8cff".into(),
-            font_family: "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif".into(),
+            font_family: DEFAULT_FONT.into(),
             font_size: 24.0,
-            font_weight: 600,
+            font_weight: 700,
             text_color: "#ffffffb3".into(),
             active_color: "#ffffff".into(),
             bg_opacity: 0.45,
@@ -42,6 +49,7 @@ impl Default for Appearance {
             line_spacing: 1.5,
             align: "center".into(),
             animation: "smooth".into(),
+            lyric_style: "rise_glow".into(),
             artwork_background: true,
         }
     }
@@ -148,6 +156,7 @@ impl Settings {
         a.line_spacing = clamp(a.line_spacing, 1.0, 3.0, d.line_spacing);
         a.align = one_of(&a.align, &["left", "center", "right"], &d.align);
         a.animation = one_of(&a.animation, &["smooth", "fade", "none"], &d.animation);
+        a.lyric_style = one_of(&a.lyric_style, &["rise_glow", "shimmer", "word_lift", "plain_sweep"], &d.lyric_style);
 
         let w = &mut self.window;
         w.opacity = clamp(w.opacity, 0.2, 1.0, 1.0);
@@ -173,6 +182,13 @@ impl Settings {
             },
             Err(_) => Settings::default(),
         };
+        // Settings saved by v0.1.0 still hold the old default font; move them to the new default.
+        if s.appearance.font_family == OLD_DEFAULT_FONT {
+            s.appearance.font_family = DEFAULT_FONT.into();
+            if s.appearance.font_weight == 600 {
+                s.appearance.font_weight = 700;
+            }
+        }
         s.sanitize();
         s
     }
@@ -205,6 +221,21 @@ mod tests {
         let l = Settings::load(&p);
         assert_eq!(l.appearance.blur, 12.0);
         assert_eq!(l.appearance.font_size, 24.0);
+    }
+
+    #[test]
+    fn old_default_font_is_migrated_and_bad_style_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        fs::write(&p, format!(r#"{{"appearance":{{"font_family":"{OLD_DEFAULT_FONT}","font_weight":600,"lyric_style":"nope"}}}}"#)).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.appearance.font_family, DEFAULT_FONT);
+        assert_eq!(l.appearance.font_weight, 700);
+        assert_eq!(l.appearance.lyric_style, "rise_glow");
+        // A font the user chose themselves is left alone.
+        fs::write(&p, r#"{"appearance":{"font_family":"Georgia, serif","font_weight":600}}"#).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!((l.appearance.font_family.as_str(), l.appearance.font_weight), ("Georgia, serif", 600));
     }
 
     #[test]
