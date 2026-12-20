@@ -1,4 +1,4 @@
-import { invoke, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, AUDIO_EXT } from './common.js';
+import { invoke, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
 import { LyricsView } from './lyricsview.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
@@ -111,19 +111,22 @@ function pageHome() {
   const view = new LyricsView(lv, 'list');
   view.setUpdate(lyricsState);
 
-  const paint = () => {
+  const paintTrack = () => {
     t.textContent = track ? track.title : 'Nothing playing';
     a.textContent = track ? [track.artist, track.album].filter(Boolean).join(' — ') : (settings.general.source === 'system' ? 'Waiting for another app to play something…' : 'Open an audio file to start.');
     art.style.backgroundImage = artwork ? `url("${artwork}")` : '';
     art.textContent = artwork ? '' : '♪';
-    const pos = clock.now();
+  };
+  const paintProgress = (pos) => {
     cur.textContent = fmtTime(pos); dur.textContent = fmtTime(clock.duration);
     fill.style.width = clock.duration ? `${Math.min(100, (pos / clock.duration) * 100)}%` : '0%';
     const pb = document.getElementById('play-btn'); if (pb) pb.textContent = clock.playing ? '⏸' : '▶';
-    view.tick(pos);
   };
-  pageCtl = { paint, lyrics: (u) => { view.setUpdate(u); view.tick(clock.now(), true); }, frames: true };
-  paint();
+  // Timer-driven (line changes + 4 Hz progress) instead of a 60 fps animation loop.
+  const driver = createDriver(view, clock, { extra: paintProgress, extraMs: 250 });
+  const paint = () => { paintProgress(clock.now()); driver.kick(); };
+  pageCtl = { paint, track: paintTrack, dispose: () => driver.stop(), lyrics: (u) => { view.setUpdate(u); view.tick(clock.now(), true); driver.kick(); } };
+  paintTrack(); paint();
   return [
     el('h1', { text: 'Home' }),
     card(null, el('div', { class: 'np' }, art, el('div', { class: 'meta' }, t, a, bar, el('div', { class: 'times' }, cur, dur), transport(true),
@@ -207,10 +210,11 @@ function pageAppearance() {
   const demo = { status: 'found', lyrics: { sync: 'line', instrumental: false, lines: ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in', 'Then the song carries on'].map((text, i) => ({ start_ms: i * 2400, end_ms: (i + 1) * 2400, text, words: [] })) } };
   view.setUpdate(demo);
   // The preview plays a short loop so every lyric style can be seen in motion; it stops when you leave this page.
-  let raf = 0, t0 = performance.now();
-  const loop = () => { view.tick((performance.now() - t0) % 9600); raf = requestAnimationFrame(loop); };
-  loop();
-  pageCtl = { restyle: () => view.restyle(), dispose: () => cancelAnimationFrame(raf) };
+  const t0 = performance.now();
+  const fake = { playing: true, now: () => (performance.now() - t0) % 9600 };
+  const driver = createDriver(view, fake);
+  driver.kick();
+  pageCtl = { restyle: () => { view.restyle(); driver.kick(); }, dispose: () => driver.stop() };
   const A = (k) => () => a[k];
   const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
   return [el('h1', { text: 'Appearance' }),
@@ -342,10 +346,8 @@ function show(name) {
   page.scrollTop = 0;
 }
 
-// ---------- main frame animation: only while Home is visible and playing ----------
-let raf = 0;
-function loop() { raf = 0; if (pageCtl && pageCtl.frames && clock.playing && !document.hidden) { pageCtl.paint(); raf = requestAnimationFrame(loop); } }
-function kick() { if (pageCtl && pageCtl.paint) pageCtl.paint(); if (!raf && pageCtl && pageCtl.frames && clock.playing && !document.hidden) raf = requestAnimationFrame(loop); }
+// Repaint Home when the player clock changes (events / 1 s polls); between those the driver wakes itself.
+function kick() { if (pageCtl && pageCtl.paint) pageCtl.paint(); }
 
 async function init() {
   settings = await invoke('get_settings');
@@ -362,7 +364,7 @@ async function init() {
   listen('update-progress', (p) => { updateBusy = 'Downloading update…'; renderBanner(); if (pageCtl && pageCtl.progress) pageCtl.progress(p); });
 
   startClockSync(clock, kick);
-  listen('track-changed', (p) => { track = p.track; artwork = p.artwork; if (current === 'Lyrics') show('Lyrics'); kick(); });
+  listen('track-changed', (p) => { track = p.track; artwork = p.artwork; if (current === 'Lyrics') show('Lyrics'); if (pageCtl && pageCtl.track) pageCtl.track(); kick(); });
   listen('lyrics-update', (u) => { lyricsState = u; if (pageCtl && pageCtl.lyrics) pageCtl.lyrics(u); });
   listen('settings-changed', (s) => {
     const styleChanged = settings.appearance.lyric_style !== s.appearance.lyric_style;

@@ -57,7 +57,7 @@ export class PlayerClock {
 
 /**
  * Keeps the clock aligned with the audio player: re-anchors on every backend event, and polls
- * (every 500 ms) only while playing and visible. When paused or hidden there is no timer at all.
+ * (every second) only while playing and visible. When paused or hidden there is no timer at all.
  */
 export function startClockSync(clock, onChange) {
   let timer = null;
@@ -65,13 +65,40 @@ export function startClockSync(clock, onChange) {
   const poll = async () => { try { apply(await invoke('player_state')); } catch { /* backend busy */ } };
   function reschedule() {
     const want = clock.playing && !document.hidden;
-    if (want && !timer) timer = setInterval(poll, 500);
+    if (want && !timer) timer = setInterval(poll, 1000);
     if (!want && timer) { clearInterval(timer); timer = null; }
   }
   listen('player-state', apply);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); reschedule(); });
   poll();
   return poll;
+}
+
+/**
+ * Drives a LyricsView without a 60 fps loop. After each tick it sleeps until something visible can change:
+ *  - ~30 fps only for styles that animate inside a line (Shimmer / Plain sweep),
+ *  - otherwise until the next line (or next word for Word lift),
+ *  - never longer than `maxMs` / shorter than 30 ms, and not at all while paused or hidden.
+ * `extra(pos)` runs on every wake-up (progress bar, clock text); `extraMs` caps the sleep for it (e.g. 250 ms).
+ */
+export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
+  let timer = 0;
+  const run = () => {
+    timer = 0;
+    if (document.hidden) return;
+    const pos = clock.now();
+    view.tick(pos);
+    if (extra) extra(pos);
+    if (!clock.playing) return;
+    let wait = view.needsFrames() && view.sync.starts.length ? 33 : Math.min(1000, view.msToNext(pos) + 5);
+    const cap = typeof extraMs === 'function' ? extraMs() : extraMs;
+    if (cap) wait = Math.min(wait, cap);
+    timer = setTimeout(run, Math.max(30, wait));
+  };
+  const kick = () => { if (timer) clearTimeout(timer); timer = 0; run(); };
+  const stop = () => { if (timer) clearTimeout(timer); timer = 0; };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); else stop(); });
+  return { kick, stop };
 }
 
 /** Line/word lookup by playback position. Same algorithm as the tested Rust SyncEngine. */

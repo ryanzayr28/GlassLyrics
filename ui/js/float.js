@@ -1,4 +1,4 @@
-import { invoke, listen, applyAppearance, PlayerClock, startClockSync, fmtTime } from './common.js';
+import { invoke, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
 import { LyricsView } from './lyricsview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -6,7 +6,6 @@ const MODES = ['compact', 'lyrics', 'full'];
 let settings = null;
 const clock = new PlayerClock();
 const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
-let raf = 0;
 
 function setMode(mode) {
   document.body.className = `float mode-${mode}`;
@@ -14,6 +13,7 @@ function setMode(mode) {
   if (mode === 'compact') { $('info').append($('lv')); view.setLayout('single'); }
   else { $('head').after($('lv')); view.setLayout('list'); }
   view.tick(clock.now(), true);
+  driver.kick();
 }
 
 function paintTrack(track, artwork) {
@@ -35,21 +35,13 @@ function paintProgress() {
   $('play').textContent = clock.playing ? '⏸' : '▶';
 }
 
-/** Animation frames run only while playing and visible, and only when the window is actually shown. */
-function frame() {
-  raf = 0;
-  if (!clock.playing || document.hidden) return;
-  const pos = clock.now();
-  view.tick(pos);
-  if (document.body.classList.contains('mode-full')) paintProgress();
-  raf = requestAnimationFrame(frame);
-}
-function refresh() {
-  view.tick(clock.now());
-  paintProgress();
-  if (clock.playing && !document.hidden && !raf) raf = requestAnimationFrame(frame);
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+/** No animation-frame loop: the driver wakes only when a line/word changes (or ~30 fps for sweep styles),
+ *  and the progress bar in Full mode refreshes 4 times a second. Nothing runs while paused or hidden. */
+const driver = createDriver(view, clock, {
+  extra: () => { if (document.body.classList.contains('mode-full')) paintProgress(); },
+  extraMs: () => (document.body.classList.contains('mode-full') ? 250 : 0),
+});
+function refresh() { paintProgress(); driver.kick(); }
 
 async function init() {
   settings = await invoke('get_settings');

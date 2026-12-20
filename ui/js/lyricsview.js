@@ -66,9 +66,10 @@ export class LyricsView {
     e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     this.setManual(true);
-    const rowY = (r) => this.root.clientHeight / 2 - (r.offsetTop + r.offsetHeight / 2);
-    const minY = Math.min(0, rowY(this.rows[this.rows.length - 1]));
-    this.curY = Math.max(minY, Math.min(0, this.curY - dy));
+    // Scrolling stops with the first line, or the last line, centred (same limits the auto-follow uses).
+    const minY = this.centerY(this.rows[this.rows.length - 1]);
+    const maxY = this.centerY(this.rows[0]);
+    this.curY = Math.max(Math.min(minY, maxY), Math.min(maxY, this.curY - dy));
     this.inner.style.transform = `translateY(${this.curY}px)`;
   }
 
@@ -158,15 +159,42 @@ export class LyricsView {
     if (this.manual) return; // the user is looking elsewhere; the active line still highlights
     const row = this.rows[this.active];
     if (this.layout === 'single') {
+      this.curY = 0;
       this.inner.style.transform = 'none';
       this.rows.forEach((r, i) => { r.style.display = i === this.active ? '' : 'none'; });
       if (this.active < 0 && this.rows[0]) this.rows[0].style.display = 'none';
       return;
     }
     this.rows.forEach((r) => { r.style.display = ''; });
-    if (!row) { this.curY = 0; this.inner.style.transform = 'translateY(0)'; return; }
-    const target = this.root.clientHeight / 2 - (row.offsetTop + row.offsetHeight / 2);
-    this.curY = Math.min(0, target);
+    // Before the first line (intro / song about to start) rest on the first line, centred, so the list
+    // does not sit pinned to the top of the window and then jump when the first line begins.
+    const target = row || this.rows[0];
+    if (!target) return;
+    this.curY = this.centerY(target);
     this.inner.style.transform = `translateY(${this.curY}px)`;
+  }
+
+  /** translateY that puts `row` in the vertical middle of the view (may be positive for the first lines). */
+  centerY(row) { return this.root.clientHeight / 2 - (row.offsetTop + row.offsetHeight / 2); }
+
+  /** True when the active style animates continuously inside a line (needs ~30 fps), not just at line changes. */
+  needsFrames() {
+    if (!this.sync.synced) return false;
+    if (this.style === 'shimmer') return true;
+    if (this.style === 'plain_sweep') return true;
+    return false;
+  }
+
+  /** Milliseconds until something visible next changes (next line, or next word for Word lift). Infinity if never. */
+  msToNext(pos) {
+    if (!this.sync.synced) return Infinity;
+    const starts = this.sync.starts;
+    const i = LyricSync.upper(starts, pos);
+    let next = i < starts.length ? starts[i] : Infinity;
+    if (this.style === 'word_lift' && i > 0) {
+      const line = this.sync.lines[i - 1];
+      if (line.words) for (const w of line.words) if (w.start_ms > pos) { next = Math.min(next, w.start_ms); break; }
+    }
+    return next - pos;
   }
 }

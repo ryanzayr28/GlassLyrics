@@ -60,7 +60,7 @@ button, input, select { font: inherit; color: inherit; }
 h1 { font-size: 22px; margin: 6px 0 14px; font-weight: 650; }
 h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 10px; font-weight: 600; }
 
-.card { background: var(--glass); border: 1px solid var(--edge); border-radius: calc(var(--radius) * .75); padding: 16px; margin-bottom: 14px; backdrop-filter: blur(calc(var(--blur) * .6)) saturate(1.3); box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .10); }
+.card { background: var(--glass); border: 1px solid var(--edge); border-radius: calc(var(--radius) * .75); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .10); }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .row + .row { border-top: 1px solid var(--edge); }
 .row .grow { flex: 1; min-width: 0; }
@@ -102,7 +102,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .controls { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
 
 /* ---------- lyrics rendering (shared by preview, main and floating window) ---------- */
-.lv { position: relative; overflow: hidden; font-family: var(--font); font-size: var(--fs); font-weight: var(--fw); line-height: var(--lh); text-align: var(--align); color: var(--text); }
+.lv { position: relative; overflow: hidden; contain: layout paint; font-family: var(--font); font-size: var(--fs); font-weight: var(--fw); line-height: var(--lh); text-align: var(--align); color: var(--text); }
 .lv.scrollable { overflow-y: auto; user-select: text; }
 .lv-inner { will-change: transform; }
 :root[data-anim="smooth"] .lv-inner { transition: transform .45s cubic-bezier(.22, .8, .24, 1); }
@@ -144,7 +144,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .mask { -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent); }
 
 /* ---------- floating window ---------- */
-.float-art-bg { position: absolute; inset: -20%; background-size: cover; background-position: center; filter: blur(40px) saturate(1.4); opacity: .5; display: none; pointer-events: none; }
+.float-art-bg { position: absolute; inset: -20%; background-size: cover; background-position: center; filter: blur(40px) saturate(1.4); opacity: .5; display: none; pointer-events: none; transform: translateZ(0); will-change: transform; }
 :root[data-artbg="1"] .float-art-bg.on { display: block; }
 .float .frame { background: rgba(20, 21, 36, var(--bg-alpha)); }
 :root[data-theme="light"] .float .frame { background: rgba(246, 247, 255, var(--bg-alpha)); }
@@ -187,7 +187,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 
 /* ---- floating window: scrolling the lyrics ---- */
 .lv-inner.manual { transition: none !important; }
-.to-live { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 1px solid var(--edge); background: color-mix(in srgb, var(--accent) 55%, rgba(0, 0, 0, .55)); color: #fff; border-radius: 999px; padding: 5px 14px; font-size: 12px; cursor: pointer; backdrop-filter: blur(10px); box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+.to-live { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 1px solid var(--edge); background: color-mix(in srgb, var(--accent) 55%, rgba(0, 0, 0, .55)); color: #fff; border-radius: 999px; padding: 5px 14px; font-size: 12px; cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
 .to-live:hover { background: color-mix(in srgb, var(--accent) 75%, rgba(0, 0, 0, .4)); }
 .to-live[hidden] { display: none; }
 .mode-full .to-live { bottom: 122px; }
@@ -197,3 +197,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 #banner:empty { display: none; }
 .banner { display: flex; align-items: center; gap: 12px; margin: 0 22px 8px 14px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--edge); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, transparent), color-mix(in srgb, var(--accent-2) 26%, transparent)); font-size: 13px; }
 .banner .grow { flex: 1; min-width: 0; }
+
+/* ---- performance / polish ---- */
+/* The window backdrop (acrylic/mica) already blurs what is behind it; a CSS backdrop-filter on top forced the GPU to
+   re-blur every frame, so cards and the back-to-live button use plain translucent fills instead. */
+/* No scrollbars inside the floating window: wheel scrolling still works, and the thin bar at the edge is gone. */
+.float *, .float { scrollbar-width: none; }
+.float *::-webkit-scrollbar { display: none; width: 0; height: 0; }
