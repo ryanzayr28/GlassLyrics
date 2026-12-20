@@ -25,6 +25,7 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 | Provider | Status | Why |
 |---|---|---|
 | LRCLIB | **Integrated** | Official public API, no key. Line-synced + plain lyrics. |
+| Spicy Lyrics | **Integrated (fallback, needs your own key)** | Uses the official [developer API](https://developers.spicylyrics.org) (invitation-only; you request access and get your own secret key). Asked only when LRCLIB finds nothing. Word-level sync when available. The provider (and, for community syncs, the uploader and maker) is credited with the lyrics as its terms require; cached copies expire after 25 days. The unofficial route (the extension's own servers) is not used: its terms forbid other apps from using it. |
 | YouLyPlus / LyricsPlus | Not integrated | Word-level sync exists, but the public instances are built on scraped commercial sources and no usage permission was found. YouLyPlus itself is a browser extension. A self-hosted LyricsPlus (Apache-2.0) opt-in is planned. |
 | Genius | Not integrated | The official API returns metadata and a link, not lyric text. Metadata-only support is planned. |
 | Oldie Lyrics, Lyrics Mania, Lyrics Freak, Song Lyrics, Lyrics Mode, Lyrics.com, RC Lyrics Band, Lyricsify | Not integrated | No documented public API or third-party permission found (research date: 2026-12-18). Using them would mean scraping, which GlassLyrics does not do. "Not found" here means nothing was found, not that the site forbids use. |
@@ -88,7 +89,7 @@ Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is in
 
 ## Where data is stored
 
-`%APPDATA%\dev.ryanzayr28.glasslyrics\` — `settings.json` and `cache.sqlite`. Uninstalling does not delete them. API keys: none are needed today; when a keyed provider is added, keys will go to Windows Credential Manager, never to the UI.
+`%APPDATA%\dev.ryanzayr28.glasslyrics\` — `settings.json` and `cache.sqlite`. Uninstalling does not delete them. The Spicy Lyrics key is kept in **Windows Credential Manager** (entry `GlassLyrics`), never in `settings.json`, the cache or logs, and is never sent back to the interface. Updates do not touch this folder; on the first start after an update the previous settings are also copied to `settings.backup-<old version>.json`, and a settings file with one unreadable value keeps all its other values.
 
 ## Verification status
 
@@ -106,6 +107,9 @@ Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is in
 - [ ] Music source → *Follow another app*: start Spotify, check title/artist appear, lyrics match, pause/next buttons control Spotify, and lyrics stay in sync after you seek inside Spotify
 - [ ] Following Spotify: the album cover appears and the artwork background follows it
 - [ ] Lyric styles: each of the four looks right in the floating window
+- [ ] Floating window: hover shows ⏮ ⏯ ⏭ (top-left in Lyrics mode, bottom-right in Compact) and they control Spotify when following another app
+- [ ] Spicy Lyrics: paste your key (Providers), Test connection shows Connected, then play a song LRCLIB lacks; the credit line appears under the lyrics (and under the artist in Compact mode)
+- [ ] Change appearance settings, update to the next release, and confirm they are still set
 - [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
 - [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
 

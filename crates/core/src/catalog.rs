@@ -15,6 +15,7 @@ fn unsupported(id: &str, name: &str, website: &str, note: &str) -> ProviderInfo 
         requires_key: false,
         supported: false,
         note: note.into(),
+        fallback: false,
     }
 }
 
@@ -31,6 +32,7 @@ pub fn unsupported_providers() -> Vec<ProviderInfo> {
             requires_key: false,
             supported: false,
             note: "Word-level sync exists, but the public instances aggregate scraped commercial sources and no usage permission was found. YouLyPlus itself is a browser extension, not an API. A self-hosted LyricsPlus (Apache-2.0) is the only clean route and is planned as an opt-in with a user-supplied URL.".into(),
+            fallback: false,
         },
         ProviderInfo {
             id: "genius".into(),
@@ -40,6 +42,7 @@ pub fn unsupported_providers() -> Vec<ProviderInfo> {
             requires_key: true,
             supported: false,
             note: "Official API returns song metadata and a link to the lyrics page, not lyric text. Metadata-only use (needs the user's own client token) is planned; lyrics are not fetched.".into(),
+            fallback: false,
         },
         unsupported("oldielyrics", "Oldie Lyrics", "https://oldielyrics.com", NO_API),
         unsupported("lyricsmania", "Lyrics Mania", "https://www.lyricsmania.com", NO_API),

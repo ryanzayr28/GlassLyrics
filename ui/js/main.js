@@ -170,6 +170,28 @@ function pageLyrics() {
     card('Current lyrics', info)];
 }
 
+/** API-key box for providers that need the user's own key. The key goes to the Windows Credential Manager through the
+ *  backend; it is never shown again, never stored in settings, and never read back into the page. */
+function spicyKeyBox(p, reload) {
+  const input = el('input', { type: 'password', placeholder: 'Paste your secret key (sl_sk_…)', autocomplete: 'off', spellcheck: 'false', style: 'flex:1;min-width:200px' });
+  const status = el('div', { class: 'muted' });
+  const refresh = async () => { try { status.textContent = (await invoke('spicy_key_status')) ? 'A key is stored in Windows Credential Manager.' : 'No key stored yet.'; } catch { status.textContent = ''; } };
+  refresh();
+  const save = async () => {
+    try {
+      await invoke('spicy_set_key', { key: input.value });
+      input.value = '';
+      await refresh();
+      try { await invoke('provider_test', { id: p.info.id }); } catch (e) { toast(String(e)); }
+      reload();
+    } catch (e) { toast(String(e)); }
+  };
+  const remove = async () => { try { await invoke('spicy_clear_key'); await refresh(); reload(); } catch (e) { toast(String(e)); } };
+  return el('div', { style: 'margin-top:10px' },
+    el('div', { class: 'row' }, input, el('button', { class: 'btn primary', text: 'Save key', onclick: save }), el('button', { class: 'btn', text: 'Remove key', onclick: remove })),
+    status);
+}
+
 function pageProviders() {
   const wrap = el('div');
   const draw = (list) => {
@@ -188,8 +210,9 @@ function pageProviders() {
         el('div', { class: 'row' }, el('div', { class: 'grow' }, el('b', { text: p.info.name }), el('div', { class: 'muted', text: p.info.website })),
           el('span', { class: `badge ${cls}`, text: txt }),
           p.info.supported ? el('label', { class: 'switch' }, sw, el('span')) : null),
-        el('div', { class: 'muted', text: `Sync: ${p.info.best_sync} · API key: ${p.info.requires_key ? 'required' : 'not required'}${p.last_success_unix ? ` · last success: ${new Date(p.last_success_unix * 1000).toLocaleString()}` : ''}` }),
+        el('div', { class: 'muted', text: `Sync: ${p.info.best_sync}${p.info.fallback ? ' · used only when earlier providers find nothing' : ''} · API key: ${p.info.requires_key ? 'required' : 'not required'}${p.last_success_unix ? ` · last success: ${new Date(p.last_success_unix * 1000).toLocaleString()}` : ''}` }),
         el('div', { class: 'muted', text: p.info.note, style: 'margin-top:6px' }),
+        p.info.id === 'spicy_lyrics' ? spicyKeyBox(p, () => load()) : null,
         p.last_error ? el('div', { class: 'badge err', text: p.last_error, style: 'margin-top:6px;display:inline-block' }) : null,
         p.info.supported ? el('div', { class: 'controls', style: 'margin-top:8px' },
           el('button', { class: 'btn', text: 'Test connection', onclick: async (e) => { e.target.disabled = true; try { draw(await invoke('provider_test', { id: p.info.id })); } catch (er) { toast(String(er)); } } }),

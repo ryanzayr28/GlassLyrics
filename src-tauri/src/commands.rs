@@ -380,3 +380,43 @@ pub async fn install_update(app: AppHandle) -> Res<()> {
         .map_err(|e| e.to_string())?;
     app.restart();
 }
+
+// ---------- Spicy Lyrics key (stored in the Windows Credential Manager; never sent back to the UI) ----------
+
+#[tauri::command]
+pub fn spicy_key_status(st: State<AppState>) -> bool {
+    st.spicy_key.get().is_some()
+}
+
+#[tauri::command]
+pub fn spicy_set_key(st: State<AppState>, key: String) -> Res<()> {
+    let key = glasslyrics_core::providers::spicy::validate_key(&key)?;
+    crate::secrets::save(&key)?;
+    st.spicy_key.set(Some(key));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn spicy_clear_key(st: State<AppState>) -> Res<()> {
+    crate::secrets::delete()?;
+    st.spicy_key.set(None);
+    Ok(())
+}
+
+/// Open an https link (e.g. a lyrics credit) in the default browser. Only https, no whitespace.
+#[tauri::command]
+pub fn open_external(url: String) -> Res<()> {
+    if !url.starts_with("https://") || url.len() > 300 || url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '^' || c == '&' || c == '|' || c == '<' || c == '>') {
+        return Err("Only plain https links can be opened.".into());
+    }
+    #[cfg(windows)]
+    {
+        // explorer.exe hands the URL to the default browser without going through a shell.
+        std::process::Command::new("explorer.exe").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+    }
+    Ok(())
+}

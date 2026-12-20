@@ -93,6 +93,7 @@ pub fn parse_track(v: &Value) -> Option<Lyrics> {
         sync: if instrumental { SyncKind::None } else { sync },
         instrumental,
         lines,
+        credit: None,
     })
 }
 
@@ -107,6 +108,7 @@ impl LyricsProvider for Lrclib {
             requires_key: false,
             supported: true,
             note: "Official public API, no key. Line-synced and plain lyrics. Word-level data exists in newer API versions but is not used yet.".into(),
+            fallback: false,
         }
     }
 

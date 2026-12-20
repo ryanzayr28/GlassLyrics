@@ -73,7 +73,7 @@ mod tests {
 
     fn lyrics(src: &str) -> Lyrics {
         let p = parse_lrc(src).unwrap();
-        Lyrics { meta: TrackMeta::default(), provider: "t".into(), source_url: None, language: None, sync: p.sync, instrumental: false, lines: p.lines }
+        Lyrics { meta: TrackMeta::default(), provider: "t".into(), source_url: None, language: None, sync: p.sync, instrumental: false, lines: p.lines, credit: None }
     }
 
     #[test]

@@ -140,8 +140,11 @@ impl LyricsEngine {
             .map(|(i, p)| {
                 let info = p.info();
                 let r = g.get(&info.id).cloned().unwrap_or_default();
+                let unconfigured = r.enabled && !p.is_configured();
                 let state = if !r.enabled {
                     ProviderState::Disabled
+                } else if unconfigured {
+                    ProviderState::AuthRequired
                 } else if let Some((s, _)) = &r.last_error {
                     *s
                 } else if r.ever_ok {
@@ -149,7 +152,7 @@ impl LyricsEngine {
                 } else {
                     ProviderState::Available
                 };
-                ProviderStatus { info, state, enabled: r.enabled, priority: i, last_success_unix: r.last_success, last_error: r.last_error.map(|e| e.1) }
+                ProviderStatus { info, state, enabled: r.enabled, priority: i, last_success_unix: r.last_success, last_error: if unconfigured { Some("Needs your API key (see the note below)".into()) } else { r.last_error.map(|e| e.1) } }
             })
             .collect();
         let base = out.len();
@@ -172,6 +175,9 @@ impl LyricsEngine {
         for p in &self.providers {
             let info = p.info();
             if !self.runtime.lock().unwrap().get(&info.id).map(|r| r.enabled).unwrap_or(false) {
+                continue;
+            }
+            if !p.is_configured() {
                 continue;
             }
             match p.search(q).await {
@@ -203,6 +209,14 @@ impl LyricsEngine {
             if !self.runtime.lock().unwrap().get(&info.id).map(|r| r.enabled).unwrap_or(false) {
                 continue;
             }
+            if !p.is_configured() {
+                continue;
+            }
+            let have_confident = |all: &[Candidate]| all.iter().any(|c| c.confidence >= AUTO_ACCEPT && !c.lyrics.instrumental);
+            // Fallback-only providers are asked only when nothing confident has been found yet.
+            if info.fallback && have_confident(&all) {
+                continue;
+            }
             match p.search(q).await {
                 Ok(found) => {
                     self.record(&info.id, &Ok(()));
@@ -219,10 +233,10 @@ impl LyricsEngine {
                     continue;
                 }
             }
-            // Stop early when nothing later could beat what we have.
+            // Stop early when nothing later could beat what we have (fallback-only providers never count).
             let best_auto = all.iter().filter(|c| c.confidence >= AUTO_ACCEPT && !c.lyrics.instrumental).map(|c| c.lyrics.sync).max();
             if let Some(best) = best_auto {
-                let later_best = self.providers[i + 1..].iter().map(|p| p.info().best_sync).max().unwrap_or(SyncKind::None);
+                let later_best = self.providers[i + 1..].iter().map(|p| p.info()).filter(|i| !i.fallback).map(|i| i.best_sync).max().unwrap_or(SyncKind::None);
                 if best >= later_best || best == SyncKind::Word {
                     break;
                 }
@@ -263,7 +277,7 @@ mod tests {
     #[async_trait]
     impl LyricsProvider for Mock {
         fn info(&self) -> ProviderInfo {
-            ProviderInfo { id: self.id.into(), name: self.id.into(), website: String::new(), best_sync: self.sync, requires_key: false, supported: true, note: String::new() }
+            ProviderInfo { id: self.id.into(), name: self.id.into(), website: String::new(), best_sync: self.sync, requires_key: false, supported: true, note: String::new(), fallback: false }
         }
         async fn search(&self, _q: &TrackQuery) -> Result<Vec<Lyrics>, ProviderError> {
             self.result.clone()
@@ -282,6 +296,7 @@ mod tests {
             sync,
             instrumental: false,
             lines: vec![LyricLine { start_ms: Some(0), end_ms: None, text: "x".into(), words: vec![] }],
+            credit: None,
         }
     }
 
@@ -300,6 +315,66 @@ mod tests {
         let st = e.statuses(vec![]);
         assert_eq!(st[0].state, ProviderState::TemporarilyUnavailable);
         assert_eq!(st[1].state, ProviderState::Connected);
+    }
+
+    struct Gated {
+        inner: Mock,
+        configured: bool,
+        fallback: bool,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+    #[async_trait]
+    impl LyricsProvider for Gated {
+        fn info(&self) -> ProviderInfo {
+            ProviderInfo { fallback: self.fallback, ..self.inner.info() }
+        }
+        fn is_configured(&self) -> bool {
+            self.configured
+        }
+        async fn search(&self, q: &TrackQuery) -> Result<Vec<Lyrics>, ProviderError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.search(q).await
+        }
+        async fn test(&self) -> Result<(), ProviderError> {
+            self.inner.test().await
+        }
+    }
+
+    fn gated(id: &'static str, sync: SyncKind, found: Vec<Lyrics>, configured: bool, fallback: bool) -> (Arc<dyn LyricsProvider>, Arc<std::sync::atomic::AtomicUsize>) {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        (Arc::new(Gated { inner: Mock { id, sync, result: Ok(found) }, configured, fallback, calls: calls.clone() }), calls)
+    }
+
+    #[tokio::test]
+    async fn fallback_provider_is_skipped_when_primary_found_a_confident_match() {
+        let (a, _) = gated("a", SyncKind::Line, vec![lyr("a", "Blinding Lights", 200.0, SyncKind::Line)], true, false);
+        let (b, b_calls) = gated("b", SyncKind::Word, vec![lyr("b", "Blinding Lights", 200.0, SyncKind::Word)], true, true);
+        let e = LyricsEngine::new(vec![a, b]);
+        let r = e.find(&q()).await;
+        assert!(matches!(r.outcome, FindOutcome::Auto(ref c) if c.lyrics.provider == "a"));
+        assert_eq!(b_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn fallback_provider_is_used_when_primary_finds_nothing() {
+        let (a, _) = gated("a", SyncKind::Line, vec![], true, false);
+        let (b, b_calls) = gated("b", SyncKind::Word, vec![lyr("b", "Blinding Lights", 200.0, SyncKind::Word)], true, true);
+        let e = LyricsEngine::new(vec![a, b]);
+        let r = e.find(&q()).await;
+        assert!(matches!(r.outcome, FindOutcome::Auto(ref c) if c.lyrics.provider == "b"));
+        assert_eq!(b_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn unconfigured_provider_is_never_asked_and_reports_auth_required() {
+        let (a, _) = gated("a", SyncKind::Line, vec![], true, false);
+        let (b, b_calls) = gated("b", SyncKind::Word, vec![lyr("b", "Blinding Lights", 200.0, SyncKind::Word)], false, true);
+        let e = LyricsEngine::new(vec![a, b]);
+        let r = e.find(&q()).await;
+        assert!(matches!(r.outcome, FindOutcome::NotFound));
+        assert!(r.errors.is_empty());
+        assert_eq!(b_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(e.statuses(vec![])[1].state, ProviderState::AuthRequired);
     }
 
     #[tokio::test]

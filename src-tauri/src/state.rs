@@ -48,6 +48,8 @@ pub struct AppState {
     pub lyrics: Mutex<LyricsUpdate>,
     /// Incremented on every track change so late lyric lookups for an old track are dropped.
     pub generation: AtomicU64,
+    /// The user's Spicy Lyrics key (also held in the OS credential store); shared with the provider.
+    pub spicy_key: glasslyrics_core::providers::spicy::KeySlot,
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
 }
 

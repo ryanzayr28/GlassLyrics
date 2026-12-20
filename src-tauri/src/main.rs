@@ -3,6 +3,7 @@
 mod commands;
 mod lyrics;
 mod playback;
+mod secrets;
 mod shell;
 mod state;
 
@@ -11,6 +12,7 @@ use glasslyrics_core::cache::Cache;
 use glasslyrics_core::engine::LyricsEngine;
 use glasslyrics_core::provider::LyricsProvider;
 use glasslyrics_core::providers::lrclib::Lrclib;
+use glasslyrics_core::providers::spicy::{KeySlot, SpicyLyrics};
 use glasslyrics_core::settings::Settings;
 use state::{AppState, LyricsUpdate, Queue};
 use std::sync::atomic::AtomicU64;
@@ -20,6 +22,21 @@ use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::RwLock;
 
 const HOMEPAGE: &str = "https://github.com/ryanzayr28/GlassLyrics";
+
+/// When the app version changes, keep a copy of the settings the previous version wrote (`settings.backup-<old>.json`).
+/// Settings live in the app-data folder, which updates never touch; this is a safety net, not the mechanism.
+fn keep_settings_backup(dir: &std::path::Path, settings_path: &std::path::Path) {
+    let marker = dir.join("last_version.txt");
+    let current = env!("CARGO_PKG_VERSION");
+    let previous = std::fs::read_to_string(&marker).unwrap_or_default();
+    let previous = previous.trim();
+    if previous != current {
+        if !previous.is_empty() && settings_path.exists() && previous.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+            let _ = std::fs::copy(settings_path, dir.join(format!("settings.backup-{previous}.json")));
+        }
+        let _ = std::fs::write(&marker, current);
+    }
+}
 
 fn main() {
     let app = tauri::Builder::default()
@@ -35,12 +52,17 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
 
             let settings_path = dir.join("settings.json");
+            keep_settings_backup(&dir, &settings_path);
             let settings = Settings::load(&settings_path);
             let cache = Arc::new(Cache::open(&dir.join("cache.sqlite")).map_err(|e| format!("cache: {e}"))?);
             cache.purge_expired();
 
             let lrclib: Arc<dyn LyricsProvider> = Arc::new(Lrclib::new(env!("CARGO_PKG_VERSION"), HOMEPAGE).map_err(|e| e.to_string())?);
-            let mut engine = LyricsEngine::new(vec![lrclib]);
+            // Spicy Lyrics is a fallback: it is asked only when LRCLIB found nothing, and only once the user added a key.
+            let spicy_key = KeySlot::default();
+            spicy_key.set(secrets::load());
+            let spicy: Arc<dyn LyricsProvider> = Arc::new(SpicyLyrics::new(env!("CARGO_PKG_VERSION"), HOMEPAGE, spicy_key.clone()).map_err(|e| e.to_string())?);
+            let mut engine = LyricsEngine::new(vec![lrclib, spicy]);
             engine.set_priority(&settings.providers.order);
             for s in engine.statuses(vec![]) {
                 engine.set_enabled(&s.info.id, !settings.providers.disabled.contains(&s.info.id));
@@ -75,6 +97,7 @@ fn main() {
                 artwork: Mutex::new(None),
                 lyrics: Mutex::new(LyricsUpdate::status("idle")),
                 generation: AtomicU64::new(0),
+                spicy_key,
                 pending_update: Mutex::new(None),
             });
 
@@ -132,6 +155,10 @@ fn main() {
             commands::check_update,
             commands::install_update,
             commands::get_update_state,
+            commands::spicy_key_status,
+            commands::spicy_set_key,
+            commands::spicy_clear_key,
+            commands::open_external,
         ])
         .build(tauri::generate_context!())
         .expect("error while building GlassLyrics");

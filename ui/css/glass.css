@@ -183,7 +183,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 @media (max-width: 900px) { .sidebar { width: 150px; } .grid2 { grid-template-columns: 1fr; } }
 
 /* compact mode: no scale animation (it clipped the first letter) and ellipsis for long lines */
-.mode-compact .lv-line, .mode-compact .lv-line.active { transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
+.mode-compact .lv-line, .mode-compact .lv-line.active { transform: none !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
 
 /* ---- floating window: scrolling the lyrics ---- */
 .lv-inner.manual { transition: none !important; }
@@ -204,3 +204,22 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* No scrollbars inside the floating window: wheel scrolling still works, and the thin bar at the edge is gone. */
 .float *, .float { scrollbar-width: none; }
 .float *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* ---- credit line (provider attribution) ---- */
+.lv-credit { padding: .9em .5em .4em; font-size: .38em; line-height: 1.5; opacity: .65; font-weight: 500; text-align: center; user-select: text; }
+.lv-credit.inline { padding: 0; font-size: 10.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lv-link:hover { opacity: .8; }
+.float .info .credit-line { display: none; color: var(--ink-dim); }
+.mode-compact .info .credit-line { display: block; margin-top: 2px; }
+
+/* ---- floating window: small transport buttons (appear on hover, like the other tools) ---- */
+.mini { position: absolute; z-index: 3; display: flex; gap: 2px; opacity: 0; transition: opacity .2s; }
+.float:hover .mini, .float:focus-within .mini { opacity: 1; }
+.mini .tool { width: 24px; height: 24px; font-size: 11px; border-radius: 8px; }
+.mode-lyrics .mini { top: 5px; left: 8px; }
+.mode-compact .mini { bottom: 6px; right: 8px; }
+.mode-full .mini { display: none; }
+
+/* compact mode is one clipped line: no scaling or lifting in any lyric style (they pushed the first letter out of view) */
+.mode-compact .lv-word, .mode-compact .lv-line.active .lv-word.cur { transform: none !important; }

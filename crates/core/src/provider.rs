@@ -30,11 +30,19 @@ pub struct ProviderInfo {
     pub supported: bool,
     /// Why a provider is unsupported, or any important note.
     pub note: String,
+    /// Only asked when earlier providers found nothing confident (saves a keyed provider's quota).
+    #[serde(default)]
+    pub fallback: bool,
 }
 
 #[async_trait]
 pub trait LyricsProvider: Send + Sync {
     fn info(&self) -> ProviderInfo;
+
+    /// False while the provider needs setup (e.g. an API key) and cannot be asked yet.
+    fn is_configured(&self) -> bool {
+        true
+    }
 
     /// Return candidate recordings with lyrics already normalized.
     /// Scoring/selection is the engine's job, not the provider's.

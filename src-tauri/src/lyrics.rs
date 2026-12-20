@@ -30,6 +30,7 @@ pub fn lyrics_from_lrc(text: &str, track: &library::TrackInfo, provider: &str, s
         sync: parsed.sync,
         instrumental: false,
         lines: parsed.lines,
+        credit: None,
     })
 }
 

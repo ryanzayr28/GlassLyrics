@@ -1,5 +1,5 @@
 import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
-import { LyricsView } from './lyricsview.js';
+import { LyricsView, creditNode } from './lyricsview.js';
 
 const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full'];
@@ -26,6 +26,12 @@ function paintTrack(track, artwork) {
   $('artbg').classList.toggle('on', !!artwork);
 }
 
+/** Compact mode has no lyric list, so the required credit goes on its own line under the artist. */
+function paintCredit(u) {
+  const c = u && u.status === 'found' && u.lyrics && u.lyrics.credit;
+  $('creditline').replaceChildren(...(c ? [creditNode(c, 'lv-credit inline')] : []));
+}
+
 function paintProgress() {
   const pos = clock.now();
   const dur = clock.duration;
@@ -33,6 +39,7 @@ function paintProgress() {
   $('dur').textContent = fmtTime(dur);
   $('fill').style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : '0%';
   $('play').textContent = clock.playing ? '⏸' : '▶';
+  $('mini-play').textContent = clock.playing ? '⏸' : '▶';
 }
 
 /** No animation-frame loop: the driver wakes only when a line/word changes (or ~30 fps for sweep styles),
@@ -50,12 +57,14 @@ async function init() {
 
   const cur = await invoke('get_current_track');
   paintTrack(cur.track, cur.artwork);
-  view.setUpdate(await invoke('get_lyrics_state'));
+  const ls = await invoke('get_lyrics_state');
+  view.setUpdate(ls);
+  paintCredit(ls);
 
   startClockSync(clock, refresh);
 
   listen('track-changed', (p) => paintTrack(p.track, p.artwork));
-  listen('lyrics-update', (u) => { view.setUpdate(u); view.tick(clock.now(), true); });
+  listen('lyrics-update', (u) => { view.setUpdate(u); paintCredit(u); view.tick(clock.now(), true); });
   listen('settings-changed', (s) => {
     const modeChanged = !settings || s.window.mode !== settings.window.mode;
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
@@ -75,6 +84,11 @@ $('btn-mode').onclick = async () => {
 $('btn-main').onclick = () => invoke('window_action', { action: 'show-main' });
 $('btn-hide').onclick = () => invoke('window_action', { action: 'hide-float' });
 $('play').onclick = () => invoke('player_toggle');
+// Small hover controls (lyrics and compact modes). They drive whatever is playing: the built-in player, or Spotify
+// and other apps when the source is "Follow another app".
+$('mini-play').onclick = () => invoke('player_toggle');
+$('mini-prev').onclick = () => invoke('player_prev');
+$('mini-next').onclick = () => invoke('player_next');
 $('prev').onclick = () => invoke('player_prev');
 $('next').onclick = () => invoke('player_next');
 $('bar').onclick = (e) => {

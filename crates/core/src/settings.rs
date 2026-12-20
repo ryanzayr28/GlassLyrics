@@ -172,11 +172,13 @@ impl Settings {
         self.library.folders.truncate(50);
     }
 
-    /// Missing file -> defaults. Corrupt file -> defaults, original kept as `<name>.bad`.
+    /// Missing file -> defaults. Unreadable JSON -> defaults, original kept as `<name>.bad`.
+    /// A file that is valid JSON but has a few bad values keeps every good value (only the bad ones fall back),
+    /// so an update that changes a field's type can never wipe the user's appearance settings.
     pub fn load(path: &Path) -> Settings {
         let mut s = match fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<Settings>(&text) {
-                Ok(s) => s,
+            Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+                Ok(v) => Self::from_value_lenient(&v),
                 Err(_) => {
                     let _ = fs::rename(path, path.with_extension("json.bad"));
                     Settings::default()
@@ -193,6 +195,35 @@ impl Settings {
         }
         s.sanitize();
         s
+    }
+
+    /// Overlay each stored value onto the defaults, keeping it only if the result still deserializes.
+    pub fn from_value_lenient(v: &serde_json::Value) -> Settings {
+        use serde_json::Value;
+        if let Ok(s) = serde_json::from_value::<Settings>(v.clone()) {
+            return s; // the normal case: every value is valid
+        }
+        let mut merged = serde_json::to_value(Settings::default()).unwrap_or(Value::Null);
+        if let Some(src) = v.as_object() {
+            for (section, vals) in src {
+                let Some(vals) = vals.as_object() else { continue };
+                if !merged.get(section).is_some_and(Value::is_object) {
+                    continue;
+                }
+                for (k, val) in vals {
+                    let prev = merged[section].get(k).cloned();
+                    merged[section][k] = val.clone();
+                    if serde_json::from_value::<Settings>(merged.clone()).is_err() {
+                        // This value is unusable: put the default back (or drop an unknown key).
+                        match prev {
+                            Some(p) => merged[section][k] = p,
+                            None => { merged[section].as_object_mut().map(|o| o.remove(k)); }
+                        }
+                    }
+                }
+            }
+        }
+        serde_json::from_value(merged).unwrap_or_default()
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -223,6 +254,26 @@ mod tests {
         let l = Settings::load(&p);
         assert_eq!(l.appearance.blur, 12.0);
         assert_eq!(l.appearance.font_size, 24.0);
+    }
+
+    #[test]
+    fn one_bad_value_does_not_reset_everything_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        // font_size has the wrong type, a removed field is present, and everything else is the user's choice.
+        fs::write(&p, r##"{"appearance":{"theme":"light","accent":"#ff00aa","font_size":"big","lyric_style":"shimmer","old_removed_field":1,"artwork_background":true},
+            "window":{"mode":"full"},"general":{"source":"system","check_updates":"yes"},"library":{"folders":["C:/Music"]}}"##).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.appearance.theme, "light");
+        assert_eq!(l.appearance.accent, "#ff00aa");
+        assert_eq!(l.appearance.lyric_style, "shimmer");
+        assert!(l.appearance.artwork_background);
+        assert_eq!(l.appearance.font_size, Appearance::default().font_size); // only the bad value fell back
+        assert_eq!(l.window.mode, "full");
+        assert_eq!(l.general.source, "system");
+        assert!(l.general.check_updates); // bad type -> default (true)
+        assert_eq!(l.library.folders, vec!["C:/Music".to_string()]);
+        assert!(!dir.path().join("settings.json.bad").exists(), "a partly-bad file is not thrown away");
     }
 
     #[test]

@@ -47,6 +47,22 @@ pub struct LyricLine {
     pub words: Vec<WordTiming>,
 }
 
+/// One attributed party, e.g. the uploader of a community sync. `url` is only ever an https link.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreditPart {
+    pub label: String,
+    pub name: String,
+    pub url: Option<String>,
+}
+
+/// Attribution a provider requires us to show with its lyrics.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Credit {
+    /// Display name of the provider that answered, e.g. "Spicy Lyrics" or "Apple Music".
+    pub provider: String,
+    pub parts: Vec<CreditPart>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lyrics {
     pub meta: TrackMeta,
@@ -57,6 +73,9 @@ pub struct Lyrics {
     pub sync: SyncKind,
     pub instrumental: bool,
     pub lines: Vec<LyricLine>,
+    /// Attribution to display with the lyrics (required by some providers).
+    #[serde(default)]
+    pub credit: Option<Credit>,
 }
 
 impl Lyrics {

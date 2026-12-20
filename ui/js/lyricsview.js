@@ -1,4 +1,4 @@
-import { el, LyricSync } from './common.js';
+import { el, LyricSync, invoke } from './common.js';
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
@@ -25,6 +25,19 @@ function synthWords(line) {
 function withEstimatedWords(lyrics) {
   if (!lyrics || !(lyrics.sync === 'line' || lyrics.sync === 'word')) return lyrics;
   return { ...lyrics, lines: lyrics.lines.map((l) => (l.words && l.words.length) || l.start_ms == null ? l : { ...l, words: synthWords(l) }) };
+}
+
+/** Attribution shown with lyrics whose provider requires it ("Lyrics: Spicy Lyrics · Uploaded by …"). Built with
+ *  textContent only; links open in the default browser through the backend (https only). */
+export function creditNode(credit, cls = 'lv-credit') {
+  const root = el('div', { class: cls });
+  root.append(`Lyrics: ${credit.provider}`);
+  for (const p of credit.parts || []) {
+    root.append(' · ', `${p.label} `);
+    if (p.url) root.append(el('a', { class: 'lv-link', href: '#', title: p.url, onclick: (e) => { e.preventDefault(); invoke('open_external', { url: p.url }).catch(() => {}); } }, p.name));
+    else root.append(p.name);
+  }
+  return root;
 }
 
 /**
@@ -91,7 +104,7 @@ export class LyricsView {
     this.render();
   }
 
-  message(text) { this.inner.replaceChildren(el('div', { class: 'lv-msg', text })); this.rows = []; }
+  message(text) { this.inner.replaceChildren(el('div', { class: 'lv-msg', text })); this.rows = []; this.credit = null; }
 
   render() {
     const u = this.update;
@@ -116,7 +129,8 @@ export class LyricsView {
       return row;
     });
     this.inner.classList.toggle('plain', !this.sync.synced);
-    this.inner.replaceChildren(...this.rows);
+    this.credit = l.credit ? creditNode(l.credit) : null;
+    this.inner.replaceChildren(...this.rows, ...(this.credit ? [this.credit] : []));
     this.root.classList.toggle('scrollable', !this.sync.synced);
     this.tick(0, true);
   }
@@ -158,6 +172,7 @@ export class LyricsView {
   scrollToActive() {
     if (this.manual) return; // the user is looking elsewhere; the active line still highlights
     const row = this.rows[this.active];
+    if (this.credit) this.credit.style.display = this.layout === 'single' ? 'none' : '';
     if (this.layout === 'single') {
       this.curY = 0;
       this.inner.style.transform = 'none';
