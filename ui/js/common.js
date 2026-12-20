@@ -56,6 +56,7 @@ export function applyAppearance(s) {
   set('--align', a.align);
   set('--win-opacity', String(s.window.opacity));
   r.dataset.artbg = a.artwork_background ? '1' : '0';
+  r.dataset.artstyle = a.artwork_style || 'blur';
 }
 
 /** Player position clock. The player is the reference; we only interpolate between its samples. */

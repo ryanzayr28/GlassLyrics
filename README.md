@@ -107,6 +107,7 @@ Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is in
 - [ ] Music source → *Follow another app*: start Spotify, check title/artist appear, lyrics match, pause/next buttons control Spotify, and lyrics stay in sync after you seek inside Spotify
 - [ ] Following Spotify: the album cover appears and the artwork background follows it
 - [ ] Lyric styles: each of the four looks right in the floating window
+- [ ] Appearance → Artwork background style → Topography: contour lines in the cover's colours drift slowly; *Still* does not move; pausing the song stops the drift; compare Task Manager (CPU and GPU) against *Blurred cover* before keeping it on
 - [ ] Floating window: hover shows ⏮ ⏯ ⏭ (top-left in Lyrics mode, bottom-right in Compact) and they control Spotify when following another app
 - [ ] Spicy Lyrics: paste your key (Providers), Test connection shows Connected, then play a song LRCLIB lacks; the credit line appears under the lyrics (and under the artist in Compact mode)
 - [ ] Change appearance settings, update to the next release, and confirm they are still set

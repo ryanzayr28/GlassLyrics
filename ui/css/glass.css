@@ -223,3 +223,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 
 /* compact mode is one clipped line: no scaling or lifting in any lyric style (they pushed the first letter out of view) */
 .mode-compact .lv-word, .mode-compact .lv-line.active .lv-word.cur { transform: none !important; }
+
+/* ---- topography artwork background ----
+   The contour tile is drawn once per song (topo.js). Here it only slides: a transform on an already-rendered layer,
+   in 1 px steps (512 steps over --topo-dur), so the screen is redrawn a few times a second instead of 60.
+   The animation is paused while the song is paused, and the whole layer is display:none when the style is off. */
+.topo { --tile: 512px; position: absolute; inset: 0; overflow: hidden; display: none; pointer-events: none; contain: layout paint style; }
+:root[data-artbg="1"][data-artstyle^="topography"] .topo.on { display: block; }
+:root[data-artbg="1"][data-artstyle^="topography"] .float-art-bg { display: none !important; }
+.topo::before { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(ellipse at 18% 12%, color-mix(in srgb, var(--topo-c0, #7c83ff) 34%, transparent), transparent 62%),
+  radial-gradient(ellipse at 88% 92%, color-mix(in srgb, var(--topo-c1, #b27cff) 30%, transparent), transparent 64%); }
+.topo-layer { position: absolute; left: calc(var(--tile) * -1); top: calc(var(--tile) * -1); width: calc(100% + var(--tile)); height: calc(100% + var(--tile));
+  background-repeat: repeat; background-size: var(--tile) var(--tile); will-change: transform; animation: topo-drift 170s steps(512) infinite; }
+@keyframes topo-drift { to { transform: translate3d(var(--tile), var(--tile), 0); } }
+:root[data-artstyle="topography_still"] .topo-layer { animation: none; will-change: auto; }
+:root[data-playing="0"] .topo-layer { animation-play-state: paused; }
+:root[data-theme="light"] .topo { opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .topo-layer { animation: none; } }

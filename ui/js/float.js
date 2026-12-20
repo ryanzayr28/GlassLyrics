@@ -1,10 +1,15 @@
 import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
 import { LyricsView, creditNode } from './lyricsview.js';
+import { TopoBackground } from './topo.js';
 
 const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full'];
 let settings = null;
 const clock = new PlayerClock();
+const topo = new TopoBackground($('topo'), $('topo-layer'));
+let lastArtwork = null;
+const wantTopo = () => !!settings && settings.appearance.artwork_background && String(settings.appearance.artwork_style).startsWith('topography');
+const syncTopo = () => topo.set(lastArtwork, wantTopo(), settings ? settings.appearance.theme : 'dark');
 const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
 
 function setMode(mode) {
@@ -24,6 +29,8 @@ function paintTrack(track, artwork) {
   art.textContent = artwork ? '' : '♪';
   $('artbg').style.backgroundImage = artwork ? `url("${artwork}")` : '';
   $('artbg').classList.toggle('on', !!artwork);
+  lastArtwork = artwork || null;
+  syncTopo();
 }
 
 /** Compact mode has no lyric list, so the required credit goes on its own line under the artist. */
@@ -33,6 +40,7 @@ function paintCredit(u) {
 }
 
 function paintProgress() {
+  document.documentElement.dataset.playing = clock.playing ? '1' : '0'; // pauses the topography drift while paused
   const pos = clock.now();
   const dur = clock.duration;
   $('cur').textContent = fmtTime(pos);
@@ -70,6 +78,7 @@ async function init() {
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
     settings = s;
     applyAppearance(s);
+    syncTopo();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }
     if (modeChanged) setMode(s.window.mode);
   });

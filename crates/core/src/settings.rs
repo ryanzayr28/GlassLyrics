@@ -25,6 +25,8 @@ pub struct Appearance {
     /// "rise_glow" | "shimmer" | "word_lift" | "plain_sweep"
     pub lyric_style: String,
     pub artwork_background: bool,
+    /// What the artwork background looks like: "blur" | "topography" (slowly drifting contour map) | "topography_still".
+    pub artwork_style: String,
 }
 
 /// Apple Music lyrics use SF Pro Display. Apple's font cannot be redistributed, so we list it first
@@ -51,6 +53,7 @@ impl Default for Appearance {
             animation: "smooth".into(),
             lyric_style: "rise_glow".into(),
             artwork_background: true,
+            artwork_style: "blur".into(),
         }
     }
 }
@@ -158,6 +161,7 @@ impl Settings {
         a.line_spacing = clamp(a.line_spacing, 1.0, 3.0, d.line_spacing);
         a.align = one_of(&a.align, &["left", "center", "right"], &d.align);
         a.animation = one_of(&a.animation, &["smooth", "fade", "none"], &d.animation);
+        a.artwork_style = one_of(&a.artwork_style, &["blur", "topography", "topography_still"], &d.artwork_style);
         a.lyric_style = one_of(&a.lyric_style, &["rise_glow", "shimmer", "word_lift", "plain_sweep"], &d.lyric_style);
 
         let w = &mut self.window;
@@ -268,6 +272,7 @@ mod tests {
         assert_eq!(l.appearance.accent, "#ff00aa");
         assert_eq!(l.appearance.lyric_style, "shimmer");
         assert!(l.appearance.artwork_background);
+        assert_eq!(l.appearance.artwork_style, "blur"); // missing in an older file -> default
         assert_eq!(l.appearance.font_size, Appearance::default().font_size); // only the bad value fell back
         assert_eq!(l.window.mode, "full");
         assert_eq!(l.general.source, "system");
