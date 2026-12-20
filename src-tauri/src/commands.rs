@@ -337,7 +337,11 @@ fn info_of(u: &tauri_plugin_updater::Update) -> UpdateInfo {
 pub async fn run_update_check(app: &AppHandle) -> Res<Option<UpdateInfo>> {
     use tauri_plugin_updater::UpdaterExt;
     let updater = app.updater().map_err(|e| e.to_string())?;
-    let found = updater.check().await.map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| {
+        let m = e.to_string();
+        // GitHub answers 404 for latest.json until the first release has been published.
+        if m.contains("valid release JSON") { "No update has been published yet, or GitHub could not be reached. Try again later.".to_string() } else { m }
+    })?;
     let info = found.as_ref().map(info_of);
     *app.state::<AppState>().pending_update.lock().unwrap() = found;
     let _ = app.emit("update-available", info.clone());
