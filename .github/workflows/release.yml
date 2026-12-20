@@ -1,0 +1,59 @@
+name: Publish release
+
+# Publishes a signed installer + latest.json so installed copies can update.
+# Trigger: change the number in RELEASE_VERSION and push to main (or run this workflow by hand).
+on:
+  push:
+    branches: [main]
+    paths: [RELEASE_VERSION]
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the unit tests
+        run: cargo test
+      - name: Check the signing key is configured
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret (Settings > Secrets and variables > Actions). Updates cannot be signed without it."
+            exit 1
+          fi
+      - name: Read the version and apply it to the app
+        id: ver
+        shell: bash
+        run: |
+          V="$(tr -d '[:space:]' < RELEASE_VERSION)"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version='$V';fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')"
+          sed -i "0,/^version = .*/s//version = \"$V\"/" src-tauri/Cargo.toml
+          echo "Building version $V"
+      - name: Build, sign and publish the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v${{ steps.ver.outputs.version }}
+          releaseName: GlassLyrics v${{ steps.ver.outputs.version }}
+          releaseBody: "Download GlassLyrics_*_x64-setup.exe below. If GlassLyrics v0.2.0 or newer is installed, it offers this update by itself."
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis --config src-tauri/tauri.release.conf.json

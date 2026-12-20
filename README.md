@@ -43,7 +43,7 @@ The Providers page shows a provider as **Connected** only after a real request t
 
 One-time setup: add the repository secret `TAURI_SIGNING_PRIVATE_KEY` (GitHub → Settings → Secrets and variables → Actions). Keep a copy of that key somewhere safe; if it is lost, installed copies cannot update and users must reinstall once. The matching public key is already in `src-tauri/tauri.conf.json`.
 
-To release: `git tag v0.2.1 && git push origin v0.2.1`. The workflow builds, signs and publishes the installer plus `latest.json`; installed copies pick it up from there. The version number comes from the tag.
+To release: put the new number in `RELEASE_VERSION` (for example `0.2.1`) and push to `main` (or run the *Publish release* workflow by hand). It builds, signs and publishes the installer plus `latest.json`; installed copies pick it up from there. The app version comes from that file.
 
 ## Build it yourself
 
