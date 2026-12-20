@@ -248,3 +248,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .mode-lyrics .mini-info { display: block; }
 /* leave room for the buttons on the right when the window is narrow */
 @media (max-width: 330px) { .mini-info { right: 8px; } .float:hover .mini-info { opacity: 0; } }
+
+/* ---- volume slider on the right edge (appears on hover; lyrics and full modes) ---- */
+.vol { position: absolute; z-index: 3; right: 8px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 5px; border-radius: 12px; background: rgba(0, 0, 0, .28); opacity: 0; transition: opacity .2s; }
+.mode-lyrics .vol, .mode-full .vol { display: flex; }
+.float:hover .vol, .float:focus-within .vol { opacity: 1; }
+.vol-ico { border: 0; background: none; color: #fff; cursor: pointer; padding: 0; line-height: 0; opacity: .85; }
+.vol-ico:hover { opacity: 1; }
+.vol.muted .wave { display: none; }
+.vol-track { position: relative; width: 6px; height: 78px; border-radius: 6px; background: rgba(255, 255, 255, .22); cursor: pointer; touch-action: none; }
+.vol-track::before { content: ""; position: absolute; inset: -4px -8px; } /* bigger grab area */
+.vol-track > i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px; background: linear-gradient(0deg, var(--accent), var(--accent-2)); height: 100%; pointer-events: none; }

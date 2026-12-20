@@ -155,6 +155,8 @@ fn main() {
             commands::check_update,
             commands::install_update,
             commands::get_update_state,
+            commands::volume_get,
+            commands::volume_set,
             commands::spicy_key_status,
             commands::spicy_set_key,
             commands::spicy_clear_key,

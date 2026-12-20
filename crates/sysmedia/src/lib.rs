@@ -57,6 +57,31 @@ fn fetch_artwork() -> Option<Arc<Artwork>> {
 }
 
 /// Same song? (Position/status changes do not count.)
+/// Windows master volume (0..1) of the default playback device; `None` if unavailable (or not on Windows).
+pub fn system_volume() -> Option<f32> {
+    #[cfg(feature = "winrt")]
+    {
+        win::master_volume().ok()
+    }
+    #[cfg(not(feature = "winrt"))]
+    {
+        None
+    }
+}
+
+/// Set the Windows master volume (0..1). Returns whether it was applied.
+pub fn set_system_volume(level: f32) -> bool {
+    #[cfg(feature = "winrt")]
+    {
+        win::set_master_volume(level).is_ok()
+    }
+    #[cfg(not(feature = "winrt"))]
+    {
+        let _ = level;
+        false
+    }
+}
+
 pub fn same_track(a: &MediaSnapshot, b: &MediaSnapshot) -> bool {
     a.app_id == b.app_id && a.title == b.title && a.artist == b.artist
 }

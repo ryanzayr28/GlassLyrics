@@ -98,6 +98,25 @@ $('play').onclick = () => invoke('player_toggle');
 // Small hover controls (lyrics and compact modes). They drive whatever is playing: the built-in player, or Spotify
 // and other apps when the source is "Follow another app".
 $('mini-play').onclick = () => invoke('player_toggle');
+// ---- volume slider (built-in player volume, or Windows volume when following another app) ----
+let vol = 1, volBeforeMute = 0.7, volTimer = 0, volBusy = false;
+const paintVol = () => { $('vol-fill').style.height = `${Math.round(vol * 100)}%`; $('vol').classList.toggle('muted', vol <= 0.001); };
+const sendVol = () => { volTimer = 0; invoke('volume_set', { volume: vol }).catch(() => {}); };
+function setVol(v, now = false) {
+  vol = Math.min(1, Math.max(0, v));
+  paintVol();
+  if (now) { clearTimeout(volTimer); sendVol(); } else if (!volTimer) volTimer = setTimeout(sendVol, 60); // at most ~16 updates/s while dragging
+}
+async function loadVol() { if (volBusy) return; volBusy = true; try { vol = await invoke('volume_get'); paintVol(); } catch { /* backend busy */ } volBusy = false; }
+const volFromEvent = (e) => { const r = $('vol-track').getBoundingClientRect(); return 1 - (e.clientY - r.top) / r.height; };
+$('vol-track').addEventListener('pointerdown', (e) => { e.currentTarget.setPointerCapture(e.pointerId); setVol(volFromEvent(e)); });
+$('vol-track').addEventListener('pointermove', (e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setVol(volFromEvent(e)); });
+$('vol-track').addEventListener('pointerup', (e) => { setVol(volFromEvent(e), true); });
+$('vol').addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); setVol(vol + (e.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
+$('vol-ico').onclick = () => { if (vol > 0.001) { volBeforeMute = vol; setVol(0, true); } else setVol(volBeforeMute || 0.7, true); };
+$('vol').addEventListener('mouseenter', loadVol); // pick up changes made elsewhere (Windows mixer, another window)
+loadVol();
+
 $('mini-prev').onclick = () => invoke('player_prev');
 $('mini-next').onclick = () => invoke('player_next');
 $('prev').onclick = () => invoke('player_prev');

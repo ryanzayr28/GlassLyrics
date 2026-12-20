@@ -94,9 +94,10 @@ export function startClockSync(clock, onChange) {
  */
 export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
   let timer = 0;
+  let alive = true;
   const run = () => {
     timer = 0;
-    if (document.hidden) return;
+    if (!alive || document.hidden) return;
     const pos = clock.now();
     view.tick(pos);
     if (extra) extra(pos);
@@ -104,12 +105,18 @@ export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
     let wait = view.needsFrames() && view.sync.starts.length ? 33 : Math.min(1000, view.msToNext(pos) + 5);
     const cap = typeof extraMs === 'function' ? extraMs() : extraMs;
     if (cap) wait = Math.min(wait, cap);
-    timer = setTimeout(run, Math.max(30, wait));
+    timer = setTimeout(() => {
+      // Safety net: if the page that owned this view has been replaced, shut down instead of running forever.
+      if (!view.root.isConnected) destroy(); else run();
+    }, Math.max(30, wait));
   };
-  const kick = () => { if (timer) clearTimeout(timer); timer = 0; run(); };
+  const onVisible = () => { if (!document.hidden) kick(); else stop(); };
+  const kick = () => { if (!alive) return; if (timer) clearTimeout(timer); timer = 0; run(); };
   const stop = () => { if (timer) clearTimeout(timer); timer = 0; };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); else stop(); });
-  return { kick, stop };
+  /** Permanently stop: no timer and no document listener is left behind. Call when the page/view is discarded. */
+  const destroy = () => { alive = false; stop(); document.removeEventListener('visibilitychange', onVisible); };
+  document.addEventListener('visibilitychange', onVisible);
+  return { kick, stop, destroy };
 }
 
 /** Line/word lookup by playback position. Same algorithm as the tested Rust SyncEngine. */
@@ -129,7 +136,8 @@ export class LyricSync {
     let word = -1, progress = 0;
     const lineProgress = line.end_ms != null ? Math.min(1, Math.max(0, (ms - line.start_ms) / Math.max(1, line.end_ms - line.start_ms))) : 0;
     if (line.words && line.words.length) {
-      const wi = Math.max(0, LyricSync.upper(line.words.map((w) => w.start_ms), ms) - 1);
+      const ws = line._ws || (line._ws = line.words.map((w) => w.start_ms)); // computed once per line, not per frame
+      const wi = Math.max(0, LyricSync.upper(ws, ms) - 1);
       const w = line.words[wi];
       if (ms >= w.start_ms) { word = wi; progress = Math.min(1, Math.max(0, (ms - w.start_ms) / Math.max(1, w.end_ms - w.start_ms))); }
     } else if (line.end_ms != null) {

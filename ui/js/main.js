@@ -125,7 +125,7 @@ function pageHome() {
   // Timer-driven (line changes + 4 Hz progress) instead of a 60 fps animation loop.
   const driver = createDriver(view, clock, { extra: paintProgress, extraMs: 250 });
   const paint = () => { paintProgress(clock.now()); driver.kick(); };
-  pageCtl = { paint, track: paintTrack, dispose: () => driver.stop(), lyrics: (u) => { view.setUpdate(u); view.tick(clock.now(), true); driver.kick(); } };
+  pageCtl = { paint, track: paintTrack, dispose: () => driver.destroy(), lyrics: (u) => { view.setUpdate(u); view.tick(clock.now(), true); driver.kick(); } };
   paintTrack(); paint();
   return [
     el('h1', { text: 'Home' }),
@@ -237,7 +237,7 @@ function pageAppearance() {
   const fake = { playing: true, now: () => (performance.now() - t0) % 9600 };
   const driver = createDriver(view, fake);
   driver.kick();
-  pageCtl = { restyle: () => { view.restyle(); driver.kick(); }, dispose: () => driver.stop() };
+  pageCtl = { restyle: () => { view.restyle(); driver.kick(); }, dispose: () => driver.destroy() };
   const A = (k) => () => a[k];
   const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
   return [el('h1', { text: 'Appearance' }),

@@ -20,9 +20,60 @@ pub fn init() {
     }
 }
 
+thread_local! {
+    /// The session manager is requested once per polling thread and reused: it keeps itself up to date, and
+    /// asking Windows for a new one every second (as earlier versions did) is wasted cross-process work.
+    static MANAGER: std::cell::RefCell<Option<GlobalSystemMediaTransportControlsSessionManager>> = const { std::cell::RefCell::new(None) };
+}
+
 fn current_session() -> windows::core::Result<Option<GlobalSystemMediaTransportControlsSession>> {
-    let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.join()?;
-    Ok(manager.GetCurrentSession().ok())
+    let cached = MANAGER.with(|m| m.borrow().clone());
+    let manager = match cached {
+        Some(m) => m,
+        None => {
+            let m = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.join()?;
+            MANAGER.with(|c| *c.borrow_mut() = Some(m.clone()));
+            m
+        }
+    };
+    match manager.GetCurrentSession() {
+        Ok(s) => Ok(Some(s)),
+        Err(_) => {
+            // No session, or the cached manager went stale: drop it so the next poll asks Windows again.
+            MANAGER.with(|c| *c.borrow_mut() = None);
+            Ok(None)
+        }
+    }
+}
+
+// ---- Windows master volume (the volume of the default playback device) ----
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
+
+fn with_endpoint<T>(f: impl FnOnce(&IAudioEndpointVolume) -> windows::core::Result<T>) -> windows::core::Result<T> {
+    unsafe {
+        // On a thread that already has COM (e.g. the UI thread) this reports "changed mode"; COM still works.
+        let owned = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let res = (|| {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+            let vol: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+            f(&vol)
+        })();
+        if owned {
+            CoUninitialize();
+        }
+        res
+    }
+}
+
+pub fn master_volume() -> windows::core::Result<f32> {
+    with_endpoint(|v| unsafe { v.GetMasterVolumeLevelScalar() })
+}
+
+pub fn set_master_volume(level: f32) -> windows::core::Result<()> {
+    with_endpoint(|v| unsafe { v.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null()) })
 }
 
 fn now_ticks() -> i64 {

@@ -147,6 +147,28 @@ pub fn player_volume(app: AppHandle, st: State<AppState>, volume: f32) {
     playback::emit_player_state(&app);
 }
 
+/// Volume shown by the floating window's slider: the built-in player's volume, or (when following another app,
+/// whose own volume Windows does not expose to us) the Windows master volume.
+#[tauri::command]
+pub fn volume_get(app: AppHandle) -> f32 {
+    if playback::is_system_source(&app) {
+        glasslyrics_sysmedia::system_volume().unwrap_or(1.0)
+    } else {
+        playback::player_state(&app).volume
+    }
+}
+
+#[tauri::command]
+pub fn volume_set(app: AppHandle, st: State<AppState>, volume: f32) {
+    let v = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { return };
+    if playback::is_system_source(&app) {
+        glasslyrics_sysmedia::set_system_volume(v);
+    } else {
+        st.audio.set_volume(v);
+        playback::emit_player_state(&app);
+    }
+}
+
 /// Position source for lyric sync. The UI interpolates between these samples and re-anchors on each one.
 #[tauri::command]
 pub fn player_state(app: AppHandle) -> PlayerState {
