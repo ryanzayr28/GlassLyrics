@@ -23,6 +23,8 @@ function setMode(mode) {
 
 function paintTrack(track, artwork) {
   $('t').textContent = track ? track.title : 'Nothing playing';
+  $('mi-t').textContent = track ? track.title : '';
+  $('mi-a').textContent = track && track.artist ? ` · ${track.artist}` : '';
   $('a').textContent = track ? [track.artist, track.album].filter(Boolean).join(' — ') : '';
   const art = $('art');
   art.style.backgroundImage = artwork ? `url("${artwork}")` : '';

@@ -241,3 +241,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 :root[data-playing="0"] .topo-layer { animation-play-state: paused; }
 :root[data-theme="light"] .topo { opacity: .9; }
 @media (prefers-reduced-motion: reduce) { .topo-layer { animation: none; } }
+
+/* ---- lyrics mode: title and artist beside the small transport buttons ---- */
+.mini-info { display: none; position: absolute; z-index: 2; top: 5px; left: 90px; right: 104px; height: 24px; line-height: 24px; font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.mini-info b { color: var(--ink); font-weight: 600; }
+.mode-lyrics .mini-info { display: block; }
+/* leave room for the buttons on the right when the window is narrow */
+@media (max-width: 330px) { .mini-info { right: 8px; } .float:hover .mini-info { opacity: 0; } }
