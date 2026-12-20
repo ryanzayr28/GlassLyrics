@@ -349,16 +349,34 @@ function show(name) {
 // Repaint Home when the player clock changes (events / 1 s polls); between those the driver wakes itself.
 function kick() { if (pageCtl && pageCtl.paint) pageCtl.paint(); }
 
+/** Show a failure on screen instead of leaving the window blank. */
+function showFatal(where, e) {
+  const msg = `${where}: ${e && (e.stack || e.message) ? (e.message || e) : e}`;
+  console.error(msg);
+  const box = document.getElementById('fatal') || el('pre', { id: 'fatal', style: 'white-space:pre-wrap;user-select:text;margin:12px 22px;padding:12px;border-radius:12px;background:#0007;color:#ffb4b4;font:12px/1.5 Consolas,monospace' });
+  box.textContent += `${msg}\n`;
+  if (!box.isConnected) page.prepend(box);
+}
+window.addEventListener('error', (ev) => showFatal('Script error', ev.error || ev.message));
+window.addEventListener('unhandledrejection', (ev) => showFatal('Unhandled error', ev.reason));
+
+async function safe(name, fn, fallback) { try { return await fn(); } catch (e) { showFatal(name, e); return fallback; } }
+
 async function init() {
+  // Window buttons and the sidebar come first, so the window is usable even if a backend call fails.
+  document.getElementById('w-min').onclick = () => invoke('window_action', { action: 'main-minimize' });
+  document.getElementById('w-max').onclick = () => invoke('window_action', { action: 'main-maximize' });
+  document.getElementById('w-close').onclick = () => invoke('window_action', { action: 'main-close' });
+  PAGES.forEach((p) => nav.append(el('button', { class: 'nav', text: p, onclick: () => show(p) })));
+
   settings = await invoke('get_settings');
   applyAppearance(settings);
-  PAGES.forEach((p) => nav.append(el('button', { class: 'nav', text: p, onclick: () => show(p) })));
-  const cur = await invoke('get_current_track');
+  const cur = await safe('get_current_track', () => invoke('get_current_track'), { track: null, artwork: null });
   track = cur.track; artwork = cur.artwork;
-  lyricsState = await invoke('get_lyrics_state');
-  show('Home');
+  lyricsState = await safe('get_lyrics_state', () => invoke('get_lyrics_state'), lyricsState);
+  try { show('Home'); } catch (e) { showFatal('Home page', e); }
 
-  updateInfo = await invoke('get_update_state');
+  updateInfo = await safe('get_update_state', () => invoke('get_update_state'), null);
   renderBanner();
   listen('update-available', (u) => { updateInfo = u; renderBanner(); });
   listen('update-progress', (p) => { updateBusy = 'Downloading update…'; renderBanner(); if (pageCtl && pageCtl.progress) pageCtl.progress(p); });
@@ -374,9 +392,5 @@ async function init() {
     // Switches like click-through can change from the tray; refresh the Window page if open.
     if (current === 'Window') show('Window');
   });
-
-  document.getElementById('w-min').onclick = () => invoke('window_action', { action: 'main-minimize' });
-  document.getElementById('w-max').onclick = () => invoke('window_action', { action: 'main-maximize' });
-  document.getElementById('w-close').onclick = () => invoke('window_action', { action: 'main-close' });
 }
-init();
+init().catch((e) => showFatal('Startup', e));
