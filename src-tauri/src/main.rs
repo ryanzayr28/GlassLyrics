@@ -26,6 +26,7 @@ fn main() {
         // Must be registered first: a second launch just brings the first window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| shell::show_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .setup(|app| {
@@ -74,6 +75,7 @@ fn main() {
                 artwork: Mutex::new(None),
                 lyrics: Mutex::new(LyricsUpdate::status("idle")),
                 generation: AtomicU64::new(0),
+                pending_update: Mutex::new(None),
             });
 
             if start_in_system {
@@ -89,6 +91,14 @@ fn main() {
             }
             if reopen_float {
                 shell::show_float(&handle);
+            }
+            // Look for a new version shortly after start, off the startup path. Nothing is installed without a click.
+            if app.state::<AppState>().settings.lock().unwrap().general.check_updates {
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                    let _ = commands::run_update_check(&h).await;
+                });
             }
             Ok(())
         })
@@ -119,6 +129,9 @@ fn main() {
             commands::cache_clear,
             commands::window_action,
             commands::app_info,
+            commands::check_update,
+            commands::install_update,
+            commands::get_update_state,
         ])
         .build(tauri::generate_context!())
         .expect("error while building GlassLyrics");

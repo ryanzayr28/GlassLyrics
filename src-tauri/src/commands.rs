@@ -319,3 +319,60 @@ pub struct AppInfo {
 pub fn app_info(app: AppHandle) -> AppInfo {
     AppInfo { name: "GlassLyrics", version: env!("CARGO_PKG_VERSION"), data_dir: app.path().app_data_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() }
 }
+
+// ---------- updates ----------
+
+#[derive(Serialize, Clone)]
+pub struct UpdateInfo {
+    version: String,
+    current: String,
+    notes: Option<String>,
+}
+
+fn info_of(u: &tauri_plugin_updater::Update) -> UpdateInfo {
+    UpdateInfo { version: u.version.clone(), current: u.current_version.clone(), notes: u.body.clone() }
+}
+
+/// Ask the update server (GitHub releases) whether a newer, correctly signed version exists.
+pub async fn run_update_check(app: &AppHandle) -> Res<Option<UpdateInfo>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| e.to_string())?;
+    let info = found.as_ref().map(info_of);
+    *app.state::<AppState>().pending_update.lock().unwrap() = found;
+    let _ = app.emit("update-available", info.clone());
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Res<Option<UpdateInfo>> {
+    run_update_check(&app).await
+}
+
+#[tauri::command]
+pub fn get_update_state(st: State<AppState>) -> Option<UpdateInfo> {
+    st.pending_update.lock().unwrap().as_ref().map(info_of)
+}
+
+/// Download, verify the signature, and run the installer. It replaces the old version in place
+/// (no manual uninstall) and the app restarts on the new version.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Res<()> {
+    let update = app.state::<AppState>().pending_update.lock().unwrap().clone().ok_or("No update is waiting. Check for updates first.")?;
+    // Save settings/geometry first: on Windows the app exits as soon as the installer starts.
+    app.state::<AppState>().audio.stop();
+    app.state::<AppState>().save_settings();
+    let h = app.clone();
+    let mut got: u64 = 0;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                got += chunk as u64;
+                let _ = h.emit("update-progress", serde_json::json!({ "downloaded": got, "total": total }));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart();
+}

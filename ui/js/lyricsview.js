@@ -33,9 +33,14 @@ function withEstimatedWords(lyrics) {
  * layout: 'single' (one current line) or 'list' (scrolling list with active line centred).
  */
 export class LyricsView {
-  constructor(root, layout = 'list') {
+  /** opts.scrollable: let the user scroll with the mouse wheel / touchpad (auto-follow pauses until `resume()`).
+   *  opts.onManual(bool): called when manual scrolling starts or ends (to show/hide a "back to live" button). */
+  constructor(root, layout = 'list', opts = {}) {
     this.root = root;
     this.layout = layout;
+    this.opts = opts;
+    this.manual = false;
+    this.curY = 0;
     this.sync = new LyricSync(null);
     this.active = -2;
     this.rows = [];
@@ -43,9 +48,31 @@ export class LyricsView {
     this.root.replaceChildren(this.inner);
     this.update = null;
     this.style = currentStyle();
+    if (opts.scrollable) root.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
   }
 
-  setLayout(layout) { this.layout = layout; this.active = -2; this.render(); }
+  setManual(v) {
+    if (this.manual === v) return;
+    this.manual = v;
+    this.inner.classList.toggle('manual', v); // no easing while the user is scrolling
+    if (this.opts.onManual) this.opts.onManual(v);
+  }
+
+  /** Jump back to the line that is playing now and resume auto-follow. */
+  resume() { this.setManual(false); this.scrollToActive(); }
+
+  onWheel(e) {
+    if (this.layout !== 'list' || !this.sync.synced || !this.rows.length) return; // plain lyrics scroll natively
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    this.setManual(true);
+    const rowY = (r) => this.root.clientHeight / 2 - (r.offsetTop + r.offsetHeight / 2);
+    const minY = Math.min(0, rowY(this.rows[this.rows.length - 1]));
+    this.curY = Math.max(minY, Math.min(0, this.curY - dy));
+    this.inner.style.transform = `translateY(${this.curY}px)`;
+  }
+
+  setLayout(layout) { this.layout = layout; this.active = -2; this.setManual(false); this.render(); }
 
   /** Rebuild for the current lyric style (call when the style setting changes). */
   restyle() { this.setUpdate(this.update); }
@@ -59,6 +86,7 @@ export class LyricsView {
     this.sync = new LyricSync(lyrics);
     this.shown = lyrics;
     this.active = -2;
+    this.setManual(false);
     this.render();
   }
 
@@ -127,6 +155,7 @@ export class LyricsView {
   }
 
   scrollToActive() {
+    if (this.manual) return; // the user is looking elsewhere; the active line still highlights
     const row = this.rows[this.active];
     if (this.layout === 'single') {
       this.inner.style.transform = 'none';
@@ -135,8 +164,9 @@ export class LyricsView {
       return;
     }
     this.rows.forEach((r) => { r.style.display = ''; });
-    if (!row) { this.inner.style.transform = 'translateY(0)'; return; }
+    if (!row) { this.curY = 0; this.inner.style.transform = 'translateY(0)'; return; }
     const target = this.root.clientHeight / 2 - (row.offsetTop + row.offsetHeight / 2);
-    this.inner.style.transform = `translateY(${Math.min(0, target)}px)`;
+    this.curY = Math.min(0, target);
+    this.inner.style.transform = `translateY(${this.curY}px)`;
   }
 }

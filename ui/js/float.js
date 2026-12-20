@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full'];
 let settings = null;
 const clock = new PlayerClock();
-const view = new LyricsView($('lv'), 'list');
+const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
 let raf = 0;
 
 function setMode(mode) {
@@ -74,6 +74,7 @@ async function init() {
   });
 }
 
+$('to-live').onclick = () => view.resume();
 $('btn-mode').onclick = async () => {
   const next = MODES[(MODES.indexOf(settings.window.mode) + 1) % MODES.length];
   settings.window.mode = next;

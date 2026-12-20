@@ -64,6 +64,22 @@ const textRow = (label, get, set, hint) => {
 };
 const card = (title, ...kids) => el('div', { class: 'card' }, title ? el('h2', { text: title }) : null, ...kids);
 
+// ---------- updates ----------
+let updateInfo = null, updateBusy = '';
+const fmtMB = (n) => `${(n / 1048576).toFixed(1)} MB`;
+async function installUpdate(setStatus) {
+  updateBusy = 'Downloading…'; setStatus(updateBusy); renderBanner();
+  try { await invoke('install_update'); } catch (e) { updateBusy = ''; setStatus(`Update failed: ${e}`); renderBanner(); }
+}
+function renderBanner() {
+  const b = document.getElementById('banner');
+  if (!updateInfo) { b.replaceChildren(); return; }
+  b.replaceChildren(el('div', { class: 'banner' },
+    el('div', { class: 'grow', text: updateBusy || `Version ${updateInfo.version} is available (you have ${updateInfo.current}).` }),
+    updateBusy ? null : el('button', { class: 'btn primary', text: 'Install and restart', onclick: () => installUpdate(() => {}) }),
+    updateBusy ? null : el('button', { class: 'btn', text: 'Later', onclick: () => { updateInfo = null; renderBanner(); } })));
+}
+
 // ---------- player actions ----------
 async function openFiles() {
   const picked = await dialog.open({ multiple: true, filters: [{ name: 'Audio', extensions: AUDIO_EXT }] });
@@ -287,7 +303,7 @@ function pageGeneral() {
       textRow('Show / hide floating player', G('shortcut_toggle'), Sg('shortcut_toggle'), 'e.g. Ctrl+Alt+L'),
       textRow('Play / pause', G('shortcut_play_pause'), Sg('shortcut_play_pause'), 'e.g. Ctrl+Alt+P')),
     card('Cache', cacheInfo, el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Clear lyrics cache', onclick: async () => { await invoke('cache_clear'); load(); } }))),
-    card('Updates', el('div', { class: 'muted', text: 'Automatic updates are not built in yet. New versions are published as installers on the project’s GitHub releases page.' })),
+    updatesCard(),
     card('About', about, el('div', { class: 'muted', text: 'Lyrics from LRCLIB (lrclib.net). Local LRC files and your own imports always take priority.' }))];
 }
 
@@ -297,6 +313,25 @@ const FONT_PRESETS = [
   ['serif', 'Georgia (serif)', 'Georgia, "Times New Roman", serif'],
   ['custom', 'Custom (edit below)', ''],
 ];
+function updatesCard() {
+  const status = el('div', { class: 'muted', text: updateInfo ? `Version ${updateInfo.version} is available.` : 'Updates are downloaded from the project’s GitHub releases, verified with a signature, and installed over the current version — no manual uninstall.' });
+  const setStatus = (t) => { status.textContent = t; };
+  const install = el('button', { class: 'btn primary', text: 'Install and restart', hidden: !updateInfo, onclick: () => installUpdate(setStatus) });
+  const check = el('button', { class: 'btn', text: 'Check for updates', onclick: async () => {
+    check.disabled = true; setStatus('Checking…');
+    try {
+      updateInfo = await invoke('check_update');
+      setStatus(updateInfo ? `Version ${updateInfo.version} is available.${updateInfo.notes ? ' ' + updateInfo.notes : ''}` : 'You have the latest version.');
+      install.hidden = !updateInfo; renderBanner();
+    } catch (e) { setStatus(`Could not check for updates: ${e}`); }
+    check.disabled = false;
+  } });
+  pageCtl = { ...(pageCtl || {}), progress: (p) => setStatus(p.total ? `Downloading… ${fmtMB(p.downloaded)} of ${fmtMB(p.total)}` : `Downloading… ${fmtMB(p.downloaded)}`) };
+  return card('Updates',
+    toggle('Check for updates at startup', 'You always choose when to install', () => settings.general.check_updates, (v) => change((s) => { s.general.check_updates = v; })),
+    status, el('div', { class: 'controls' }, check, install));
+}
+
 const BUILDERS = { Home: pageHome, Lyrics: pageLyrics, Providers: pageProviders, Appearance: pageAppearance, Window: pageWindow, Library: pageLibrary, General: pageGeneral };
 
 function show(name) {
@@ -320,6 +355,11 @@ async function init() {
   track = cur.track; artwork = cur.artwork;
   lyricsState = await invoke('get_lyrics_state');
   show('Home');
+
+  updateInfo = await invoke('get_update_state');
+  renderBanner();
+  listen('update-available', (u) => { updateInfo = u; renderBanner(); });
+  listen('update-progress', (p) => { updateBusy = 'Downloading update…'; renderBanner(); if (pageCtl && pageCtl.progress) pageCtl.progress(p); });
 
   startClockSync(clock, kick);
   listen('track-changed', (p) => { track = p.track; artwork = p.artwork; if (current === 'Lyrics') show('Lyrics'); kick(); });

@@ -86,11 +86,13 @@ pub struct General {
     pub shortcut_play_pause: String,
     /// "local" (own player) or "system" (follow the Windows now-playing session, e.g. Spotify).
     pub source: String,
+    /// Look for a new version a few seconds after start (you still choose when to install).
+    pub check_updates: bool,
 }
 
 impl Default for General {
     fn default() -> Self {
-        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into(), source: "local".into() }
+        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into(), source: "local".into(), check_updates: true }
     }
 }
 

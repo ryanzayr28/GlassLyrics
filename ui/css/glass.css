@@ -184,3 +184,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 
 /* compact mode: no scale animation (it clipped the first letter) and ellipsis for long lines */
 .mode-compact .lv-line, .mode-compact .lv-line.active { transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
+
+/* ---- floating window: scrolling the lyrics ---- */
+.lv-inner.manual { transition: none !important; }
+.to-live { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 1px solid var(--edge); background: color-mix(in srgb, var(--accent) 55%, rgba(0, 0, 0, .55)); color: #fff; border-radius: 999px; padding: 5px 14px; font-size: 12px; cursor: pointer; backdrop-filter: blur(10px); box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+.to-live:hover { background: color-mix(in srgb, var(--accent) 75%, rgba(0, 0, 0, .4)); }
+.to-live[hidden] { display: none; }
+.mode-full .to-live { bottom: 122px; }
+.mode-compact .to-live { display: none; }
+
+/* ---- update banner ---- */
+#banner:empty { display: none; }
+.banner { display: flex; align-items: center; gap: 12px; margin: 0 22px 8px 14px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--edge); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, transparent), color-mix(in srgb, var(--accent-2) 26%, transparent)); font-size: 13px; }
+.banner .grow { flex: 1; min-width: 0; }

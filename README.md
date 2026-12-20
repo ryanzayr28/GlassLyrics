@@ -16,6 +16,8 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 - Cover art is read from the audio file's tags, or from the other app when following Spotify/browsers, and feeds the artwork background.
 - Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes
 - System tray, minimize to tray, start with Windows, launch minimized, single instance
+- Scroll the floating lyrics with the mouse wheel or touchpad; a small "Now playing" button jumps back to the current line
+- **Automatic updates**: GlassLyrics checks GitHub releases at startup (switchable) and installs a newer, signature-verified version over the old one with one click. No manual uninstall.
 - SQLite lyrics cache (hits kept 90 days, "not found" remembered 6 hours)
 
 ## Lyrics providers
@@ -36,6 +38,12 @@ The Providers page shows a provider as **Connected** only after a real request t
 1. Open the **Actions** tab on GitHub, open the latest successful *Build Windows installer* run and download the **GlassLyrics-windows-installer** artifact (or a release asset once a `v*` tag has been pushed).
 2. Run the `.exe`. It installs for the current user (no admin rights needed). Windows 11 already includes the WebView2 runtime; the installer fetches it if it is missing.
 3. You do not need Rust, Node.js or any development tools to run the installed app.
+
+## Publishing a release (for updates)
+
+One-time setup: add the repository secret `TAURI_SIGNING_PRIVATE_KEY` (GitHub → Settings → Secrets and variables → Actions). Keep a copy of that key somewhere safe; if it is lost, installed copies cannot update and users must reinstall once. The matching public key is already in `src-tauri/tauri.conf.json`.
+
+To release: `git tag v0.2.1 && git push origin v0.2.1`. The workflow builds, signs and publishes the installer plus `latest.json`; installed copies pick it up from there. The version number comes from the tag.
 
 ## Build it yourself
 
