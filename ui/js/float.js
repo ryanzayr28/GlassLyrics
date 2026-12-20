@@ -12,6 +12,19 @@ const wantTopo = () => !!settings && settings.appearance.artwork_background && S
 const syncTopo = () => topo.set(lastArtwork, wantTopo(), settings ? settings.appearance.theme : 'dark');
 const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
 
+const MODE_NAMES = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player' };
+let toastTimer = 0;
+/** Say which mode is now active (and what the next click does), so a mode change is never a surprise. */
+function announceMode(mode) {
+  const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+  $('btn-mode').title = `Mode: ${MODE_NAMES[mode]} — click for ${MODE_NAMES[next]}`;
+  const t = $('mode-toast');
+  t.textContent = `${MODE_NAMES[mode]} mode`;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1600);
+}
+
 function setMode(mode) {
   document.body.className = `float mode-${mode}`;
   // Compact shows the current line under the title; the other modes use the full-width list.
@@ -64,6 +77,7 @@ async function init() {
   settings = await invokeWhenReady('get_settings');
   applyAppearance(settings);
   setMode(settings.window.mode);
+  $('btn-mode').title = `Mode: ${MODE_NAMES[settings.window.mode]} — click for ${MODE_NAMES[MODES[(MODES.indexOf(settings.window.mode) + 1) % MODES.length]]}`;
 
   const cur = await invoke('get_current_track');
   paintTrack(cur.track, cur.artwork);
@@ -82,7 +96,7 @@ async function init() {
     applyAppearance(s);
     syncTopo();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }
-    if (modeChanged) setMode(s.window.mode);
+    if (modeChanged) { setMode(s.window.mode); announceMode(s.window.mode); }
   });
 }
 

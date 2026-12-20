@@ -261,3 +261,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .vol-track > i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px; background: linear-gradient(0deg, var(--accent), var(--accent-2)); height: 100%; pointer-events: none; }
 
 .lv-pick { margin: 0 1em; font-size: 12px; padding: 6px 14px; }
+
+/* ---- brief "<mode> mode" label after switching ---- */
+.mode-toast { position: absolute; z-index: 4; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+.mode-toast.on { opacity: 1; }
