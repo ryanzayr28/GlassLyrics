@@ -4,6 +4,16 @@ export const invoke = (cmd, args) => T.core.invoke(cmd, args);
 export const listen = (name, cb) => T.event.listen(name, (e) => cb(e.payload));
 export const dialog = T.dialog;
 
+/** The window can load before the backend has finished starting (slow first launch after an install), in which case
+ *  the first calls fail with "state not managed". Retry for up to ~20 s instead of giving up. */
+export async function invokeWhenReady(cmd, args, tries = 80) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await T.core.invoke(cmd, args); } catch (e) { last = e; await new Promise((r) => setTimeout(r, 250)); }
+  }
+  throw last;
+}
+
 export const AUDIO_EXT = ['mp3', 'flac', 'wav', 'm4a', 'ogg'];
 
 export function el(tag, props = {}, ...children) {

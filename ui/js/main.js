@@ -1,4 +1,4 @@
-import { invoke, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
+import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
 import { LyricsView } from './lyricsview.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
@@ -369,14 +369,14 @@ async function init() {
   document.getElementById('w-close').onclick = () => invoke('window_action', { action: 'main-close' });
   PAGES.forEach((p) => nav.append(el('button', { class: 'nav', text: p, onclick: () => show(p) })));
 
-  settings = await invoke('get_settings');
+  settings = await invokeWhenReady('get_settings');
   applyAppearance(settings);
-  const cur = await safe('get_current_track', () => invoke('get_current_track'), { track: null, artwork: null });
+  const cur = await safe('get_current_track', () => invokeWhenReady('get_current_track'), { track: null, artwork: null });
   track = cur.track; artwork = cur.artwork;
-  lyricsState = await safe('get_lyrics_state', () => invoke('get_lyrics_state'), lyricsState);
+  lyricsState = await safe('get_lyrics_state', () => invokeWhenReady('get_lyrics_state'), lyricsState);
   try { show('Home'); } catch (e) { showFatal('Home page', e); }
 
-  updateInfo = await safe('get_update_state', () => invoke('get_update_state'), null);
+  updateInfo = await safe('get_update_state', () => invokeWhenReady('get_update_state'), null);
   renderBanner();
   listen('update-available', (u) => { updateInfo = u; renderBanner(); });
   listen('update-progress', (p) => { updateBusy = 'Downloading update…'; renderBanner(); if (pageCtl && pageCtl.progress) pageCtl.progress(p); });

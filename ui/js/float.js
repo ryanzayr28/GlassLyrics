@@ -1,4 +1,4 @@
-import { invoke, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
+import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
 import { LyricsView } from './lyricsview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,7 +44,7 @@ const driver = createDriver(view, clock, {
 function refresh() { paintProgress(); driver.kick(); }
 
 async function init() {
-  settings = await invoke('get_settings');
+  settings = await invokeWhenReady('get_settings');
   applyAppearance(settings);
   setMode(settings.window.mode);
 
