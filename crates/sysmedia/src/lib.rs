@@ -56,7 +56,6 @@ fn fetch_artwork() -> Option<Arc<Artwork>> {
     None
 }
 
-/// Same song? (Position/status changes do not count.)
 /// Windows master volume (0..1) of the default playback device; `None` if unavailable (or not on Windows).
 pub fn system_volume() -> Option<f32> {
     #[cfg(feature = "winrt")]
@@ -82,8 +81,19 @@ pub fn set_system_volume(level: f32) -> bool {
     }
 }
 
+/// Same song? (Position/status changes do not count.)
 pub fn same_track(a: &MediaSnapshot, b: &MediaSnapshot) -> bool {
     a.app_id == b.app_id && a.title == b.title && a.artist == b.artist
+}
+
+/// How long after a song change a duration equal to the previous song's is treated as stale.
+pub const SETTLE_SECS: u64 = 4;
+
+/// Windows publishes a new song's title before its timeline, so for a moment the duration can still be the previous
+/// song's. Searching lyrics with that wrong length makes every candidate look like the wrong recording, so a duration
+/// identical to the old one is hidden (`None`) until it changes or `SETTLE_SECS` have passed.
+pub fn settle_duration(fresh: Option<u64>, old: Option<u64>, since_change: Duration) -> Option<u64> {
+    if since_change < Duration::from_secs(SETTLE_SECS) && fresh.is_some() && fresh == old { None } else { fresh }
 }
 
 /// Windows reports the position as of `LastUpdatedTime`; bring it up to date while playing.
@@ -138,6 +148,7 @@ impl SysMedia {
                 let mut enabled = false;
                 let mut poll_now = false;
                 let mut art_tries = 0u8;
+                let mut change_at: Option<(Instant, Option<u64>)> = None;
                 loop {
                     let msg = if enabled && !poll_now {
                         match rx.recv_timeout(Duration::from_millis(1000)) {
@@ -193,6 +204,15 @@ impl SysMedia {
                             _ => {
                                 art_tries = 1;
                                 f.artwork = fetch_artwork();
+                                // New song: remember when, and the old song's length, to spot a stale duration.
+                                change_at = prev.as_ref().map(|p| (Instant::now(), p.duration_ms));
+                            }
+                        }
+                        if let Some((t0, old)) = change_at {
+                            if t0.elapsed() >= Duration::from_secs(SETTLE_SECS) {
+                                change_at = None;
+                            } else {
+                                f.duration_ms = settle_duration(f.duration_ms, old, t0.elapsed());
                             }
                         }
                     }
@@ -203,7 +223,7 @@ impl SysMedia {
                             let same = same_track(a, b);
                             let jumped = (a.position_at(b.captured) as i64 - b.position_ms as i64).abs() > 2500;
                             let art_arrived = a.artwork.is_none() && b.artwork.is_some();
-                            (!same || a.playing != b.playing || jumped || art_arrived, !same)
+                            (!same || a.playing != b.playing || jumped || art_arrived || a.duration_ms != b.duration_ms, !same)
                         }
                     };
                     *shared.lock().unwrap() = fresh.clone();
@@ -249,6 +269,21 @@ mod tests {
         assert_eq!(s.position_at(s.captured + Duration::from_secs(60)), 12_000);
         let p = snap("t", false, 10_000, Some(200_000));
         assert_eq!(p.position_at(p.captured + Duration::from_secs(5)), 10_000);
+    }
+
+    #[test]
+    fn stale_duration_after_a_song_change_is_hidden_until_it_changes() {
+        let old = Some(200_000);
+        // Just after the change the timeline still reports the previous song's length -> hidden.
+        assert_eq!(settle_duration(Some(200_000), old, Duration::from_secs(1)), None);
+        // The new song's real length arrives -> used immediately.
+        assert_eq!(settle_duration(Some(183_000), old, Duration::from_secs(1)), Some(183_000));
+        // Unknown stays unknown.
+        assert_eq!(settle_duration(None, old, Duration::from_secs(1)), None);
+        // Two songs that really have the same length: accepted once the settle window has passed.
+        assert_eq!(settle_duration(Some(200_000), old, Duration::from_secs(SETTLE_SECS + 1)), Some(200_000));
+        // No previous song (first track): nothing to compare with.
+        assert_eq!(settle_duration(Some(200_000), None, Duration::from_secs(1)), Some(200_000));
     }
 
     #[test]

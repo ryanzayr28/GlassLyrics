@@ -164,7 +164,30 @@ pub fn sys_changed(app: &AppHandle, snap: Option<glasslyrics_sysmedia::MediaSnap
             }
         }
     } else {
-        // Same song: the cover may have arrived after the title (some apps publish it late).
+        // Same song: its real length may have arrived after the title (Windows publishes the timeline a moment later).
+        // Lyrics searched without it, or with a wrong one, may be missing or the wrong recording: look again.
+        if let Some(nd) = snap.as_ref().and_then(|s| s.duration_ms).map(|d| d as f64 / 1000.0) {
+            let relook = {
+                let mut t = st.track.lock().unwrap();
+                match t.as_mut() {
+                    Some(info) if info.duration_secs.map(|d| (d - nd).abs() > 1.5).unwrap_or(true) => {
+                        info.duration_secs = Some(nd);
+                        let u = st.lyrics.lock().unwrap();
+                        match u.status.as_str() {
+                            "found" => u.lyrics.as_ref().and_then(|l| l.meta.duration_secs).map(|ld| (ld - nd).abs() > 5.0).unwrap_or(false),
+                            _ => true,
+                        }
+                    }
+                    _ => false,
+                }
+            };
+            if relook {
+                let generation = st.generation.fetch_add(1, Ordering::SeqCst) + 1;
+                let app2 = app.clone();
+                tauri::async_runtime::spawn(async move { crate::lyrics::lookup_for_current(app2, generation).await });
+            }
+        }
+        // The cover may also have arrived after the title (some apps publish it late).
         if let Some(a) = snap.as_ref().and_then(|s| s.artwork.as_ref()) {
             if st.artwork.lock().unwrap().is_none() {
                 if let Some(url) = data_url(&a.mime, &a.bytes) {

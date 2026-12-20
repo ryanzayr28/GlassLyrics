@@ -110,7 +110,12 @@ export class LyricsView {
     const u = this.update;
     if (!u || u.status === 'idle') return this.message('Open a track to see lyrics.');
     if (u.status === 'searching') return this.message('Searching for lyrics…');
-    if (u.status === 'choose') return this.message(u.message || 'Choose the correct version in the main window.');
+    if (u.status === 'choose') {
+      // Not sure which recording this is, so nothing is shown until you pick (a wrong song's lyrics would be worse).
+      this.message(u.message || 'Choose the correct version.');
+      this.inner.append(el('button', { class: 'btn lv-pick', text: 'Pick the version…', onclick: () => invoke('window_action', { action: 'show-main' }).catch(() => {}) }));
+      return;
+    }
     if (u.status === 'none' || u.status === 'error') return this.message(u.message || 'No lyrics found.');
     const l = this.shown;
     if (!l || l.instrumental) return this.message('Instrumental');
