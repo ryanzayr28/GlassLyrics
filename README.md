@@ -4,6 +4,8 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 
 > **Project status: early build (v0.1).** The core logic is unit-tested. The Windows shell (floating window, tray, shortcuts, audio device) has been written but **has not yet been run on Windows** — see [Verification status](#verification-status). Please report anything that does not behave as described.
 
+Transport icons are from [Lucide](https://lucide.dev) (ISC licence), embedded as inline SVG.
+
 ## Features
 
 - Local playback of MP3, FLAC, WAV, M4A and OGG with embedded tags and artwork

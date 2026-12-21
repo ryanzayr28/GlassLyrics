@@ -1,6 +1,7 @@
 import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, floatLook, paintLook, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
 import { LyricsView, fitSingleLine } from './lyricsview.js';
 import { paletteOf } from './topo.js';
+import { setIcon } from './icons.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
 const page = document.getElementById('page');
@@ -245,9 +246,9 @@ function floatPreview(mode, onLook) {
     body.append(el('div', { class: 'controls-row' },
       el('div', { class: 'bar' }, el('i', { style: 'width:38%' })),
       el('div', { class: 'times' }, el('span', { text: '1:12' }), el('span', { text: '3:08' })),
-      el('div', { class: 'controls' }, el('button', { class: 'btn icon', text: '⏮' }), el('button', { class: 'btn icon big primary', text: '⏸' }), el('button', { class: 'btn icon', text: '⏭' }))));
+      el('div', { class: 'controls' }, ...[['btn icon', 'skip-back'], ['btn icon big primary', 'pause'], ['btn icon', 'skip-forward']].map(([c, i]) => { const b = el('button', { class: c }); setIcon(b, i); return b; }))));
   }
-  const mini = el('div', { class: 'mini' }, ...['⏮', '⏸', '⏭'].map((t) => el('button', { class: 'tool', text: t })));
+  const mini = el('div', { class: 'mini' }, ...[['tool', 'skip-back'], ['tool play', 'pause'], ['tool', 'skip-forward']].map(([c, i]) => { const b = el('button', { class: c }); setIcon(b, i); return b; }));
   const miInfo = el('div', { class: 'mini-info' }, el('span', { class: 'mi-run' }, el('b', { text: track ? track.title : 'Song title' }), el('span', { text: ` · ${track ? track.artist || 'Artist' : 'Artist'}` })));
   const pv = el('div', { class: `float pv mode-${mode}`, style: `width:${w}px;height:${h}px;transform:scale(${k})` },
     el('div', { class: 'frame' }, artbg, mini, miInfo, body));
@@ -327,7 +328,9 @@ function playerAppearance() {
         select('Theme', [['dark', 'Dark glass'], ['light', 'Light glass']], A('theme'), S('theme')),
         color('Accent color', A('accent'), S('accent')),
         color('Lyric color', A('text_color'), S('text_color')),
-        color('Active lyric color', A('active_color'), S('active_color')))),
+        color('Active lyric color', A('active_color'), S('active_color')),
+        color('Timeline color', A('timeline_color'), S('timeline_color')),
+        color('Play / pause button color', A('button_color'), S('button_color')))),
     card('Background',
       select('Background', [['solid', 'Solid glass'], ['custom_gradient', 'Custom gradient'], ['album_gradient', 'Gradient from the album colors']], A('bg_mode'), (v) => { S('bg_mode')(v); show('Appearance'); }),
       ...(a.bg_mode === 'custom_gradient' ? gradientRows((k) => grad[k], (k, v) => S(keyOf[k])(v)) : []),

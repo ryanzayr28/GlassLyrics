@@ -64,7 +64,7 @@ export function floatLook(s, mode, palette) {
       '--text': a.text_color, '--active': a.active_color,
       '--bg-alpha': String(a.bg_opacity), '--blur': `${a.blur}px`, '--border-alpha': String(a.border_opacity), '--radius': `${a.corner_radius}px`,
       '--win-opacity': String(s.window.opacity),
-      '--dim': String(a.inactive_opacity ?? 0.4), '--dblur': `${a.inactive_blur ?? 0}px`, '--hl': String(a.highlight ?? 0.7),
+      '--tl': a.timeline_color || '#7c8cff', '--btn': a.button_color || '#7c8cff', '--dim': String(a.inactive_opacity ?? 0.4), '--dblur': `${a.inactive_blur ?? 0}px`, '--hl': String(a.highlight ?? 0.7),
       '--g1': rgba(g1, a.bg_opacity), '--g2': rgba(g2, a.bg_opacity), '--g-angle': `${a.gradient_angle}deg`,
     },
     attrs: { theme: a.theme, anim: a.animation, lstyle: a.lyric_style, artbg: a.artwork_background ? '1' : '0', artstyle: a.artwork_style || 'blur', bg: a.bg_mode || 'solid', bd: s.window.backdrop || 'css' },

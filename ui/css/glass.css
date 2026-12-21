@@ -322,3 +322,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* ---- brief "<mode> mode" label after switching ---- */
 .mode-toast { position: absolute; z-index: 4; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
 .mode-toast.on { opacity: 1; }
+
+/* ---- player controls: Lucide icons, even centring, colours from Appearance ---- */
+.ico { width: 1em; height: 1em; display: block; flex: none; }
+.float .tool, .float .btn.icon { display: inline-grid; place-items: center; padding: 0; line-height: 0; }
+.mini .tool { font-size: 14px; }
+.mini .tool .ico { width: 14px; height: 14px; }
+.float .btn.icon { font-size: 17px; }
+.float .btn.icon.big { font-size: 22px; }
+.float .btn.icon .ico { stroke-width: 2.2; }
+.float .btn.icon:not(.primary) .ico, .mini .tool .ico { fill: currentColor; }
+.float .btn.primary .ico, .mini .tool.play .ico { fill: currentColor; }
+.float .btn.primary, .mini .tool.play { background: var(--btn); border-color: transparent; color: #fff; }
+.float .btn.primary:hover, .mini .tool.play:hover { background: color-mix(in srgb, var(--btn) 82%, #fff); }
+.float .bar { height: 5px; margin: 14px 0 4px; }
+.float .bar::before { content: ""; position: absolute; inset: -9px 0; } /* taller grab area */
+.float .bar > i { background: var(--tl); }
+.float .bar > i::after { content: ""; position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .45); opacity: 0; transform: scale(.4); transition: opacity .15s, transform .15s; pointer-events: none; }
+.float .bar:hover > i::after, .float .bar:active > i::after { opacity: 1; transform: scale(1); }

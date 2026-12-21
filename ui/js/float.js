@@ -1,6 +1,7 @@
 import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
 import { LyricsView, creditNode, fitSingleLine } from './lyricsview.js';
 import { TopoBackground, paletteOf } from './topo.js';
+import { setIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full'];
@@ -107,11 +108,13 @@ function paintProgress() {
   document.documentElement.dataset.playing = clock.playing ? '1' : '0'; // pauses the topography drift while paused
   const pos = clock.now();
   const dur = clock.duration;
+  if (barDrag) return; // the thumb follows the pointer while dragging
   $('cur').textContent = fmtTime(pos);
   $('dur').textContent = fmtTime(dur);
   $('fill').style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : '0%';
-  $('play').textContent = clock.playing ? '⏸' : '▶';
-  $('mini-play').textContent = clock.playing ? '⏸' : '▶';
+  const pi = clock.playing ? 'pause' : 'play';
+  setIcon($('play'), pi);
+  setIcon($('mini-play'), pi);
 }
 
 /** No animation-frame loop: the driver wakes only when a line/word changes (or ~30 fps for sweep styles),
@@ -121,6 +124,9 @@ const driver = createDriver(view, clock, {
   extraMs: () => (document.body.classList.contains('mode-full') ? 250 : 0),
 });
 function refresh() { paintProgress(); driver.kick(); }
+
+setIcon($('mini-prev'), 'skip-back'); setIcon($('mini-next'), 'skip-forward'); setIcon($('prev'), 'skip-back'); setIcon($('next'), 'skip-forward');
+setIcon($('mini-play'), 'play'); setIcon($('play'), 'play');
 
 async function init() {
   settings = await invokeWhenReady('get_settings');
@@ -186,10 +192,15 @@ $('mini-prev').onclick = () => invoke('player_prev');
 $('mini-next').onclick = () => invoke('player_next');
 $('prev').onclick = () => invoke('player_prev');
 $('next').onclick = () => invoke('player_next');
-$('bar').onclick = (e) => {
-  if (!clock.duration) return;
-  const r = e.currentTarget.getBoundingClientRect();
-  invoke('player_seek', { ms: Math.floor(((e.clientX - r.left) / r.width) * clock.duration) }).catch(() => {});
-};
+// Timeline: click or drag to seek (the position is sent when you let go).
+const barFrac = (e) => { const r = $('bar').getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+let barDrag = false;
+$('bar').addEventListener('pointerdown', (e) => { if (!clock.duration) return; barDrag = true; $('bar').setPointerCapture(e.pointerId); $('fill').style.width = `${barFrac(e) * 100}%`; });
+$('bar').addEventListener('pointermove', (e) => { if (barDrag) $('fill').style.width = `${barFrac(e) * 100}%`; });
+$('bar').addEventListener('pointerup', (e) => {
+  if (!barDrag) return;
+  barDrag = false;
+  invoke('player_seek', { ms: Math.floor(barFrac(e) * clock.duration) }).catch(() => {});
+});
 
 init();

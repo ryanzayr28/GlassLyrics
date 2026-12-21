@@ -40,6 +40,9 @@ pub struct Appearance {
     pub inactive_blur: f32,
     /// How strongly the current line stands out (glow and size), 0..1.
     pub highlight: f32,
+    /// Colour of the progress line (Full mode) and of the play/pause buttons.
+    pub timeline_color: String,
+    pub button_color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,6 +151,8 @@ impl Default for Appearance {
             inactive_opacity: 0.4,
             inactive_blur: 0.0,
             highlight: 0.7,
+            timeline_color: "#7c8cff".into(),
+            button_color: "#7c8cff".into(),
         }
     }
 }
@@ -322,6 +327,8 @@ impl Settings {
         a.inactive_opacity = clamp(a.inactive_opacity, 0.1, 1.0, d.inactive_opacity);
         a.inactive_blur = clamp(a.inactive_blur, 0.0, 8.0, d.inactive_blur);
         a.highlight = clamp(a.highlight, 0.0, 1.0, d.highlight);
+        a.timeline_color = safe_color(&a.timeline_color, &d.timeline_color);
+        a.button_color = safe_color(&a.button_color, &d.button_color);
         let dm = ModeStyles::default();
         a.modes.compact.sanitize(&dm.compact);
         a.modes.lyrics.sanitize(&dm.lyrics);
@@ -586,5 +593,15 @@ mod tests {
         let l = Settings::load(&p);
         assert_eq!(l.window.positions.get("full"), Some((-20, 40)));
         assert_eq!(l.window.positions.get("compact"), None);
+    }
+
+    #[test]
+    fn control_colors_are_validated() {
+        let mut s = Settings::default();
+        s.appearance.timeline_color = "#ff0066".into();
+        s.appearance.button_color = "red; x:y".into();
+        s.sanitize();
+        assert_eq!(s.appearance.timeline_color, "#ff0066");
+        assert_eq!(s.appearance.button_color, "#7c8cff");
     }
 }
