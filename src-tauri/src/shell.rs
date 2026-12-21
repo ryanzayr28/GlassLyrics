@@ -61,6 +61,42 @@ pub fn mode_size(mode: &str) -> (u32, u32) {
     }
 }
 
+/// Acrylic and Mica fill the window's whole rectangle, so with rounded interface corners a faint square edge showed
+/// outside them. Clip the window itself to a rounded rectangle (1 px inside the interface edge) so the backdrop
+/// ends exactly where the interface does. `radius` is the interface corner radius in logical px.
+#[cfg(windows)]
+pub fn round_window(w: &tauri::WebviewWindow, radius: f64) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
+    use windows::Win32::UI::WindowsAndMessaging::SetWindowRgn;
+    let Ok(h) = w.hwnd() else { return };
+    let hwnd = HWND(h.0 as *mut core::ffi::c_void);
+    if w.is_maximized().unwrap_or(false) || w.is_fullscreen().unwrap_or(false) || radius <= 0.5 {
+        unsafe { SetWindowRgn(hwnd, None, true) };
+        return;
+    }
+    let (Ok(size), Ok(scale)) = (w.inner_size(), w.scale_factor()) else { return };
+    let (width, height) = (size.width as i32, size.height as i32);
+    let d = (radius * scale * 2.0).round() as i32; // ellipse diameter
+    unsafe {
+        let rgn = CreateRoundRectRgn(1, 1, width, height, d, d);
+        SetWindowRgn(hwnd, Some(rgn), true);
+    }
+}
+#[cfg(not(windows))]
+pub fn round_window(_w: &tauri::WebviewWindow, _radius: f64) {}
+
+/// Re-apply the rounded clip to both windows (after a backdrop, radius or size change).
+pub fn round_windows(app: &AppHandle) {
+    let radius = app.state::<AppState>().settings.lock().unwrap().appearance.corner_radius as f64;
+    if let Some(f) = app.get_webview_window("float") {
+        round_window(&f, radius);
+    }
+    if let Some(m) = app.get_webview_window("main") {
+        round_window(&m, 22.0); // the main window's interface radius is fixed
+    }
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -128,6 +164,7 @@ pub fn apply_backdrops(app: &AppHandle, float_backdrop: &str) {
             eprintln!("float backdrop '{float_backdrop}' unavailable: {e}");
         }
     }
+    round_windows(app);
 }
 
 /// Keep a restored position only if it is still on a connected monitor.
@@ -250,6 +287,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 s.window.y = Some(p.y);
             }
         }
+        ("main", WindowEvent::Resized(_)) => {
+            if let Some(m) = app.get_webview_window("main") {
+                round_window(&m, 22.0);
+            }
+        }
         ("float", WindowEvent::Resized(sz)) => {
             if window.is_visible().unwrap_or(false) && sz.width > 0 {
                 let st = app.state::<AppState>();
@@ -263,6 +305,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                     let mode = s.window.mode.clone();
                     s.window.sizes.set(&mode, logical);
                 }
+            }
+            let radius = app.state::<AppState>().settings.lock().unwrap().appearance.corner_radius as f64;
+            if let Some(f) = app.get_webview_window("float") {
+                round_window(&f, radius);
             }
         }
         _ => {}
@@ -290,6 +336,8 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
     }
     if prev.window.backdrop != new.window.backdrop {
         apply_backdrops(app, &new.window.backdrop);
+    } else if prev.appearance.corner_radius != new.appearance.corner_radius {
+        round_windows(app);
     }
     if prev.general.source != new.general.source {
         crate::playback::switch_source(app, &new.general.source);
