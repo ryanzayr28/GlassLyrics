@@ -1,5 +1,5 @@
 import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
-import { LyricsView, creditNode } from './lyricsview.js';
+import { LyricsView, creditNode, fitSingleLine } from './lyricsview.js';
 import { TopoBackground, paletteOf } from './topo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ const wantTopo = () => !!settings && settings.appearance.artwork_background && S
 const syncTopo = () => topo.set(lastArtwork, wantTopo(), settings ? settings.appearance.theme : 'dark');
 const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
 
+view.onLine = () => fitSingleLine(view);
 const MODE_NAMES = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player' };
 let toastTimer = 0;
 /** Say which mode is now active (and what the next click does), so a mode change is never a surprise. */
@@ -67,7 +68,7 @@ function reportHitRegions() {
   hitKey = key;
   invoke('set_hit_regions', { rects }).catch(() => {});
 }
-window.addEventListener('resize', () => requestAnimationFrame(reportHitRegions));
+window.addEventListener('resize', () => requestAnimationFrame(() => { reportHitRegions(); fitSingleLine(view); }));
 
 function setMode(mode) {
   document.body.className = `float mode-${mode}`;
@@ -77,7 +78,7 @@ function setMode(mode) {
   else { $('head').after($('lv')); view.setLayout('list'); }
   view.tick(clock.now(), true);
   driver.kick();
-  requestAnimationFrame(() => { fitTitle(); reportHitRegions(); });
+  requestAnimationFrame(() => { fitTitle(); reportHitRegions(); fitSingleLine(view); });
 }
 
 function paintTrack(track, artwork) {
@@ -136,7 +137,7 @@ async function init() {
   startClockSync(clock, refresh);
 
   listen('track-changed', (p) => paintTrack(p.track, p.artwork));
-  listen('lyrics-update', (u) => { view.setUpdate(u); paintCredit(u); view.tick(clock.now(), true); });
+  listen('lyrics-update', (u) => { view.setUpdate(u); paintCredit(u); view.tick(clock.now(), true); fitSingleLine(view); });
   listen('settings-changed', (s) => {
     const modeChanged = !settings || s.window.mode !== settings.window.mode;
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
@@ -146,7 +147,7 @@ async function init() {
     syncPalette();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }
     if (modeChanged) { setMode(s.window.mode); announceMode(s.window.mode); }
-    requestAnimationFrame(() => { fitTitle(); reportHitRegions(); });
+    requestAnimationFrame(() => { fitTitle(); reportHitRegions(); fitSingleLine(view); });
   });
 }
 

@@ -33,11 +33,15 @@ pub async fn save_settings(app: AppHandle, st: State<'_, AppState>, mut settings
     settings.window.visible = prev.window.visible;
     // Per-mode sizes are also owned by the backend (it records them as the window is resized).
     settings.window.sizes = prev.window.sizes.clone();
+    settings.window.positions = prev.window.positions.clone();
     if prev.window.mode != settings.window.mode {
         // Make sure the mode we are leaving remembers its current size even if it was never resized this session.
         if settings.window.sizes.get(&prev.window.mode).is_none() {
             let scale = app.get_webview_window("float").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0).max(0.5);
             settings.window.sizes.set(&prev.window.mode, ((prev.window.width as f64 / scale).round() as u32, (prev.window.height as f64 / scale).round() as u32));
+        }
+        if let (Some(x), Some(y)) = (prev.window.x, prev.window.y) {
+            settings.window.positions.set(&prev.window.mode, (x, y));
         }
     }
     *st.settings.lock().unwrap() = settings.clone();

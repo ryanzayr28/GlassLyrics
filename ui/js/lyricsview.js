@@ -158,6 +158,7 @@ export class LyricsView {
       this.active = st.line;
       this.activeWord = -2;
       this.scrollToActive();
+      if (this.onLine) this.onLine();
     }
     const row = st.line >= 0 ? this.rows[st.line] : null;
     if (!row) return;
@@ -232,4 +233,24 @@ export class LyricsView {
     const next = i < starts.length ? starts[i] : Infinity;
     return next - pos;
   }
+}
+
+/** Compact mode shows the current line in a small box. When the line is wider than the box the text shrinks to fit.
+ *  If that would make it smaller than 10 px the line is allowed to wrap onto two rows instead (down to 9 px); anything
+ *  still longer is cut with an ellipsis. Measured once per line / resize, never per frame. */
+export function fitSingleLine(view) {
+  const lv = view.root;
+  lv.style.removeProperty('--fit');
+  lv.classList.remove('two');
+  if (view.layout !== 'single') return;
+  const row = view.rows && view.rows[view.active];
+  if (!row || row.style.display === 'none') return;
+  const avail = lv.clientWidth, need = row.scrollWidth;
+  if (!(avail > 0) || need <= avail) return;
+  const base = parseFloat(getComputedStyle(row).fontSize) || 15;
+  const one = (avail / need) * 0.97;
+  if (base * one >= 10) { lv.style.setProperty('--fit', one.toFixed(3)); return; }
+  lv.classList.add('two');
+  const two = Math.min(1, avail / ((need / 2) * 1.15));
+  lv.style.setProperty('--fit', Math.max(9 / base, two).toFixed(3));
 }

@@ -1,5 +1,5 @@
 import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, floatLook, paintLook, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
-import { LyricsView } from './lyricsview.js';
+import { LyricsView, fitSingleLine } from './lyricsview.js';
 import { paletteOf } from './topo.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
@@ -229,6 +229,7 @@ function floatPreview(mode, onLook) {
   const lv = el('div', { class: 'lv' });
   const view = new LyricsView(lv, mode === 'compact' ? 'single' : 'list');
   view.setUpdate(demoLyrics());
+  view.onLine = () => fitSingleLine(view);
   const t0 = performance.now();
   const driver = createDriver(view, { playing: true, now: () => 2000 + ((performance.now() - t0) % 9000) });
   driver.kick();
@@ -284,7 +285,9 @@ function mainAppearance() {
   return [
     card('Theme',
       select('Theme', [['dark', 'Dark glass'], ['amoled', 'AMOLED dark (pure black)'], ['light', 'Light glass']], M('theme'), (v) => { SM('theme')(v); }),
-      color('Accent color', M('accent'), SM('accent'))),
+      color('Highlight color (start)', M('accent'), SM('accent')),
+      color('Highlight color (end)', M('accent_2'), SM('accent_2')),
+      el('div', { class: 'muted', text: 'Selected tabs, buttons and switches fade from the start to the end color.' })),
     card('Background',
       toggle('Custom background gradient', 'Replaces the theme background of this window with your own gradient.', M('custom_gradient'), (v) => { SM('custom_gradient')(v); show('Appearance'); }),
       ...(m.custom_gradient ? gradientRows((k) => ({ from: m.gradient_from, to: m.gradient_to, angle: m.gradient_angle })[k], (k, v) => SM({ from: 'gradient_from', to: 'gradient_to', angle: 'gradient_angle' }[k])(v)) : []),
@@ -335,8 +338,13 @@ function playerAppearance() {
       slider('Glass blur', 0, 60, 1, A('blur'), S('blur'), 'px'),
       el('div', { class: 'muted', text: 'Glass blur softens the blurred-cover background (0 = sharp cover). Blurring the desktop behind the window is not possible from inside a transparent window; use Windows acrylic / Mica on the Window page for that.' }),
       slider('Border opacity', 0, 1, 0.01, A('border_opacity'), S('border_opacity')),
-      slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px')),
+      slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px'),
+      el('div', { class: 'muted', text: 'While Windows acrylic or Mica is on (Window page) the corners are fixed at 8 px, the rounding Windows itself applies to the backdrop.' })),
     card('Lyrics',
+      slider('Current line highlight', 0, 1, 0.05, A('highlight'), S('highlight')),
+      slider('Other lines: opacity', 0.1, 1, 0.05, A('inactive_opacity'), S('inactive_opacity')),
+      slider('Other lines: blur', 0, 8, 0.5, A('inactive_blur'), S('inactive_blur'), 'px'),
+      el('div', { class: 'muted', text: 'Highlight makes the current line glow and grow more. Lower opacity and a little blur on the other lines make the current one easier to follow (blur uses a bit of GPU). Applies to the Lyrics and Full modes.' }),
       select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep']], A('lyric_style'), S('lyric_style')),
       el('div', { class: 'muted', text: 'Word lift and Plain sweep use word timing when a song has it; otherwise word timing is estimated from the line.' }),
       select('Lyric animation', [['smooth', 'Smooth scroll'], ['fade', 'Fade only'], ['none', 'None']], A('animation'), S('animation')),

@@ -25,6 +25,6 @@ glasslyrics-sysmedia = { path = "../crates/sysmedia" }
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
-# Rounded window region, so Acrylic/Mica is cut to the same rounded corners as the interface.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+# Rounded window corners (DWM), so Acrylic/Mica ends at the same rounded edge as the interface.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 glasslyrics-sysmedia = { path = "../crates/sysmedia", features = ["winrt"] }

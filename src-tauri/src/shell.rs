@@ -61,40 +61,23 @@ pub fn mode_size(mode: &str) -> (u32, u32) {
     }
 }
 
-/// Acrylic and Mica fill the window's whole rectangle, so with rounded interface corners a faint square edge showed
-/// outside them. Clip the window itself to a rounded rectangle (1 px inside the interface edge) so the backdrop
-/// ends exactly where the interface does. `radius` is the interface corner radius in logical px.
+/// Acrylic and Mica fill the window's whole rectangle, so with a rounded interface a faint square edge showed outside
+/// the corners. Ask Windows 11 to round the window (and so the backdrop) itself; the interface switches to the same
+/// small radius while a Windows backdrop is on (see `data-bd` in glass.css). Needs Windows 11; older builds ignore it.
+/// (Clipping the window with SetWindowRgn instead made Windows draw a title bar, so that is not used.)
 #[cfg(windows)]
-pub fn round_window(w: &tauri::WebviewWindow, radius: f64) {
+fn round_corners(w: &tauri::WebviewWindow) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
     let Ok(h) = w.hwnd() else { return };
     let hwnd = HWND(h.0 as *mut core::ffi::c_void);
-    if w.is_maximized().unwrap_or(false) || w.is_fullscreen().unwrap_or(false) || radius <= 0.5 {
-        unsafe { SetWindowRgn(hwnd, None, true) };
-        return;
-    }
-    let (Ok(size), Ok(scale)) = (w.inner_size(), w.scale_factor()) else { return };
-    let (width, height) = (size.width as i32, size.height as i32);
-    let d = (radius * scale * 2.0).round() as i32; // ellipse diameter
+    let pref: u32 = 2; // DWMWCP_ROUND
     unsafe {
-        let rgn = CreateRoundRectRgn(1, 1, width, height, d, d);
-        SetWindowRgn(hwnd, Some(rgn), true);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(33), &pref as *const u32 as *const core::ffi::c_void, core::mem::size_of::<u32>() as u32);
     }
 }
 #[cfg(not(windows))]
-pub fn round_window(_w: &tauri::WebviewWindow, _radius: f64) {}
-
-/// Re-apply the rounded clip to both windows (after a backdrop, radius or size change).
-pub fn round_windows(app: &AppHandle) {
-    let radius = app.state::<AppState>().settings.lock().unwrap().appearance.corner_radius as f64;
-    if let Some(f) = app.get_webview_window("float") {
-        round_window(&f, radius);
-    }
-    if let Some(m) = app.get_webview_window("main") {
-        round_window(&m, 22.0); // the main window's interface radius is fixed
-    }
-}
+fn round_corners(_w: &tauri::WebviewWindow) {}
 
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -163,7 +146,11 @@ pub fn apply_backdrops(app: &AppHandle, float_backdrop: &str) {
             eprintln!("float backdrop '{float_backdrop}' unavailable: {e}");
         }
     }
-    round_windows(app);
+    for label in ["main", "float"] {
+        if let Some(w) = app.get_webview_window(label) {
+            round_corners(&w);
+        }
+    }
 }
 
 /// Keep a restored position only if it is still on a connected monitor.
@@ -284,11 +271,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 let mut s = st.settings.lock().unwrap();
                 s.window.x = Some(p.x);
                 s.window.y = Some(p.y);
-            }
-        }
-        ("main", WindowEvent::Resized(_)) => {
-            if let Some(m) = app.get_webview_window("main") {
-                round_window(&m, 22.0);
+                // Remember it for the current mode, unless this move is our own mode switch.
+                if now_ms() > IGNORE_RESIZE_UNTIL.load(Ordering::Relaxed) {
+                    let mode = s.window.mode.clone();
+                    s.window.positions.set(&mode, (p.x, p.y));
+                }
             }
         }
         ("float", WindowEvent::Resized(sz)) => {
@@ -304,10 +291,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                     let mode = s.window.mode.clone();
                     s.window.sizes.set(&mode, logical);
                 }
-            }
-            let radius = app.state::<AppState>().settings.lock().unwrap().appearance.corner_radius as f64;
-            if let Some(f) = app.get_webview_window("float") {
-                round_window(&f, radius);
             }
         }
         _ => {}
@@ -327,16 +310,26 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
             let (pw, ph) = ((w as f64 * scale).round() as u32, (h as f64 * scale).round() as u32);
             IGNORE_RESIZE_UNTIL.store(now_ms() + 600, Ordering::Relaxed);
             let _ = f.set_size(PhysicalSize::new(pw, ph));
+            // ...and the spot it had last time, if that is still on a connected monitor.
+            if let Some((x, y)) = new.window.positions.get(&new.window.mode) {
+                if position_visible(&f, x, y) {
+                    let _ = f.set_position(PhysicalPosition::new(x, y));
+                }
+            }
             let st = app.state::<AppState>();
             let mut s = st.settings.lock().unwrap();
             s.window.width = pw;
             s.window.height = ph;
+            if let Some((x, y)) = new.window.positions.get(&new.window.mode) {
+                if position_visible(&f, x, y) {
+                    s.window.x = Some(x);
+                    s.window.y = Some(y);
+                }
+            }
         }
     }
     if prev.window.backdrop != new.window.backdrop {
         apply_backdrops(app, &new.window.backdrop);
-    } else if prev.appearance.corner_radius != new.appearance.corner_radius {
-        round_windows(app);
     }
     if prev.general.source != new.general.source {
         crate::playback::switch_source(app, &new.general.source);

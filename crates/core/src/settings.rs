@@ -34,6 +34,12 @@ pub struct Appearance {
     pub gradient_angle: f32,
     /// Text size / weight / spacing / alignment, remembered separately for each window mode.
     pub modes: ModeStyles,
+    /// Opacity of lyric lines that are not the current one (lists in Lyrics / Full mode).
+    pub inactive_opacity: f32,
+    /// Blur (px) of those lines; 0 = sharp. Costs a little GPU when above 0.
+    pub inactive_blur: f32,
+    /// How strongly the current line stands out (glow and size), 0..1.
+    pub highlight: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +98,8 @@ pub struct MainAppearance {
     /// "dark" | "amoled" (pure black) | "light"
     pub theme: String,
     pub accent: String,
+    /// Second highlight colour: selected items and buttons fade from `accent` to this.
+    pub accent_2: String,
     /// Use the gradient below instead of the theme's own background.
     pub custom_gradient: bool,
     pub gradient_from: String,
@@ -103,7 +111,7 @@ pub struct MainAppearance {
 
 impl Default for MainAppearance {
     fn default() -> Self {
-        Self { theme: "dark".into(), accent: "#7c8cff".into(), custom_gradient: false, gradient_from: "#1b1f3a".into(), gradient_to: "#3a1f4a".into(), gradient_angle: 135.0, blur: 24.0 }
+        Self { theme: "dark".into(), accent: "#7c8cff".into(), accent_2: "#b08cff".into(), custom_gradient: false, gradient_from: "#1b1f3a".into(), gradient_to: "#3a1f4a".into(), gradient_angle: 135.0, blur: 24.0 }
     }
 }
 
@@ -137,6 +145,9 @@ impl Default for Appearance {
             gradient_to: "#3a1f4a".into(),
             gradient_angle: 135.0,
             modes: ModeStyles::default(),
+            inactive_opacity: 0.4,
+            inactive_blur: 0.0,
+            highlight: 0.7,
         }
     }
 }
@@ -156,6 +167,33 @@ pub struct WindowSettings {
     pub visible: bool,
     /// Last size (logical px) the player had in each mode; `None` = use the mode's default size.
     pub sizes: ModeSizes,
+    /// Last screen position (physical px) the player had in each mode.
+    pub positions: ModePositions,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModePositions {
+    pub compact: Option<(i32, i32)>,
+    pub lyrics: Option<(i32, i32)>,
+    pub full: Option<(i32, i32)>,
+}
+
+impl ModePositions {
+    pub fn get(&self, mode: &str) -> Option<(i32, i32)> {
+        match mode {
+            "compact" => self.compact,
+            "full" => self.full,
+            _ => self.lyrics,
+        }
+    }
+    pub fn set(&mut self, mode: &str, pos: (i32, i32)) {
+        match mode {
+            "compact" => self.compact = Some(pos),
+            "full" => self.full = Some(pos),
+            _ => self.lyrics = Some(pos),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -185,7 +223,7 @@ impl ModeSizes {
 
 impl Default for WindowSettings {
     fn default() -> Self {
-        Self { always_on_top: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false, sizes: ModeSizes::default() }
+        Self { always_on_top: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false, sizes: ModeSizes::default(), positions: ModePositions::default() }
     }
 }
 
@@ -281,6 +319,9 @@ impl Settings {
         a.gradient_from = safe_color(&a.gradient_from, &d.gradient_from);
         a.gradient_to = safe_color(&a.gradient_to, &d.gradient_to);
         a.gradient_angle = clamp(a.gradient_angle, 0.0, 360.0, d.gradient_angle);
+        a.inactive_opacity = clamp(a.inactive_opacity, 0.1, 1.0, d.inactive_opacity);
+        a.inactive_blur = clamp(a.inactive_blur, 0.0, 8.0, d.inactive_blur);
+        a.highlight = clamp(a.highlight, 0.0, 1.0, d.highlight);
         let dm = ModeStyles::default();
         a.modes.compact.sanitize(&dm.compact);
         a.modes.lyrics.sanitize(&dm.lyrics);
@@ -290,6 +331,7 @@ impl Settings {
         let m = &mut self.main;
         m.theme = one_of(&m.theme, &["dark", "amoled", "light"], &md.theme);
         m.accent = safe_color(&m.accent, &md.accent);
+        m.accent_2 = safe_color(&m.accent_2, &md.accent_2);
         m.gradient_from = safe_color(&m.gradient_from, &md.gradient_from);
         m.gradient_to = safe_color(&m.gradient_to, &md.gradient_to);
         m.gradient_angle = clamp(m.gradient_angle, 0.0, 360.0, md.gradient_angle);
@@ -523,5 +565,26 @@ mod tests {
         let p = dir.path().join("s.json");
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).window.sizes.get("full"), Some((600, 700)));
+    }
+
+    #[test]
+    fn highlight_settings_clamped_and_positions_roundtrip() {
+        let mut s = Settings::default();
+        s.appearance.inactive_opacity = 0.0;
+        s.appearance.inactive_blur = 99.0;
+        s.appearance.highlight = f32::NAN;
+        s.main.accent_2 = "pink".into();
+        s.window.positions.set("full", (-20, 40));
+        s.sanitize();
+        assert_eq!(s.appearance.inactive_opacity, 0.1);
+        assert_eq!(s.appearance.inactive_blur, 8.0);
+        assert_eq!(s.appearance.highlight, 0.7);
+        assert_eq!(s.main.accent_2, "#b08cff");
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("s.json");
+        s.save(&p).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.window.positions.get("full"), Some((-20, 40)));
+        assert_eq!(l.window.positions.get("compact"), None);
     }
 }
