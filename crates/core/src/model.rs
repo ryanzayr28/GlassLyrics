@@ -58,7 +58,7 @@ pub struct CreditPart {
 /// Attribution a provider requires us to show with its lyrics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Credit {
-    /// Display name of the provider that answered, e.g. "Spicy Lyrics" or "Apple Music".
+    /// Display name of the provider that answered, e.g. "LRCLIB".
     pub provider: String,
     pub parts: Vec<CreditPart>,
 }

@@ -25,6 +25,4 @@ glasslyrics-sysmedia = { path = "../crates/sysmedia" }
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
-# Windows Credential Manager, for the user's Spicy Lyrics key.
-keyring = { version = "3", features = ["windows-native"] }
 glasslyrics-sysmedia = { path = "../crates/sysmedia", features = ["winrt"] }

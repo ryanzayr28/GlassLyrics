@@ -8,6 +8,51 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Window,
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Areas (logical px, `[x, y, w, h]` relative to the floating window) that must stay clickable in click-through mode.
+static HIT_REGIONS: Mutex<Vec<[f64; 4]>> = Mutex::new(Vec::new());
+/// What the poller last told the window: 0 = unknown, 1 = clicks go to the player, 2 = clicks pass through.
+static CT_STATE: AtomicU8 = AtomicU8::new(0);
+/// Resize events before this time (ms since epoch) come from our own mode switch, not from the user.
+static IGNORE_RESIZE_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+pub fn set_hit_regions(rects: Vec<[f64; 4]>) {
+    let clean: Vec<[f64; 4]> = rects.into_iter().filter(|r| r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0).take(8).collect();
+    *HIT_REGIONS.lock().unwrap() = clean;
+    CT_STATE.store(0, Ordering::Relaxed);
+}
+
+/// Click-through windows ignore the mouse entirely, so the small transport buttons could never be clicked.
+/// While click-through is on and the player is visible, look at the cursor ~25 times a second and let the
+/// window take mouse input only while the cursor is over one of the registered button areas.
+pub fn spawn_click_through_poller(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let active = app.state::<AppState>().settings.lock().unwrap().window.click_through;
+        let w = app.get_webview_window("float");
+        let Some(w) = w.filter(|w| active && w.is_visible().unwrap_or(false)) else {
+            CT_STATE.store(0, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(300));
+            continue;
+        };
+        if let (Ok(cur), Ok(pos), Ok(scale)) = (w.cursor_position(), w.outer_position(), w.scale_factor()) {
+            let (x, y) = ((cur.x - pos.x as f64) / scale, (cur.y - pos.y as f64) / scale);
+            let over = HIT_REGIONS.lock().unwrap().iter().any(|r| x >= r[0] - 3.0 && y >= r[1] - 3.0 && x <= r[0] + r[2] + 3.0 && y <= r[1] + r[3] + 3.0);
+            let want = if over { 1 } else { 2 };
+            if CT_STATE.swap(want, Ordering::Relaxed) != want {
+                let _ = w.set_ignore_cursor_events(!over);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    });
+}
+
 pub fn mode_size(mode: &str) -> (u32, u32) {
     match mode {
         "compact" => (420, 120),
@@ -50,6 +95,7 @@ fn set_visible_flag(app: &AppHandle, v: bool) {
 }
 
 pub fn set_click_through(app: &AppHandle, enabled: bool) {
+    CT_STATE.store(0, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("float") {
         let _ = w.set_ignore_cursor_events(enabled);
     }
@@ -210,6 +256,13 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 let mut s = st.settings.lock().unwrap();
                 s.window.width = sz.width;
                 s.window.height = sz.height;
+                // Remember this size for the current mode (unless it is our own mode switch resizing the window).
+                if now_ms() > IGNORE_RESIZE_UNTIL.load(Ordering::Relaxed) {
+                    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+                    let logical = ((sz.width as f64 / scale).round() as u32, (sz.height as f64 / scale).round() as u32);
+                    let mode = s.window.mode.clone();
+                    s.window.sizes.set(&mode, logical);
+                }
             }
         }
         _ => {}
@@ -220,12 +273,19 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
     if let Some(f) = app.get_webview_window("float") {
         let _ = f.set_always_on_top(new.window.always_on_top);
+        CT_STATE.store(0, Ordering::Relaxed);
         let _ = f.set_ignore_cursor_events(new.window.click_through);
         if prev.window.mode != new.window.mode {
-            let (w, h) = mode_size(&new.window.mode);
-            // Presets are logical sizes; scale to physical for this monitor.
+            // The size this mode had last time (or its default), scaled to this monitor.
+            let (w, h) = new.window.sizes.get(&new.window.mode).unwrap_or_else(|| mode_size(&new.window.mode));
             let scale = f.scale_factor().unwrap_or(1.0);
-            let _ = f.set_size(PhysicalSize::new((w as f64 * scale) as u32, (h as f64 * scale) as u32));
+            let (pw, ph) = ((w as f64 * scale).round() as u32, (h as f64 * scale).round() as u32);
+            IGNORE_RESIZE_UNTIL.store(now_ms() + 600, Ordering::Relaxed);
+            let _ = f.set_size(PhysicalSize::new(pw, ph));
+            let st = app.state::<AppState>();
+            let mut s = st.settings.lock().unwrap();
+            s.window.width = pw;
+            s.window.height = ph;
         }
     }
     if prev.window.backdrop != new.window.backdrop {

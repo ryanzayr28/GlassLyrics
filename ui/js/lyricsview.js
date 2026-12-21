@@ -145,11 +145,14 @@ export class LyricsView {
     if (!this.sync.synced) return;
     const st = this.sync.stateAt(posMs);
     if (st.line !== this.active || force) {
+      const prevRow = this.rows[this.active];
+      if (prevRow) { prevRow.style.animation = ''; prevRow.querySelectorAll('.lv-word').forEach((w) => { w.style.animation = ''; }); }
+      this.armed = null;
       this.rows.forEach((r, i) => {
         r.classList.toggle('active', i === st.line);
         r.classList.toggle('near', Math.abs(i - st.line) === 1);
         r.classList.toggle('past', i < st.line);
-        r.style.setProperty('--lp', '0');
+        if (this.style === 'shimmer') r.style.setProperty('--lp', '0');
         if (r.classList.contains('has-words')) r.querySelectorAll('.lv-word').forEach((w) => { w.style.setProperty('--p', '0'); w.classList.remove('sung', 'cur'); });
       });
       this.active = st.line;
@@ -159,18 +162,35 @@ export class LyricsView {
     const row = st.line >= 0 ? this.rows[st.line] : null;
     if (!row) return;
     // Line-level progress drives Shimmer sweep and the Plain sweep fallback.
-    if (this.style === 'shimmer' || this.style === 'plain_sweep') row.style.setProperty('--lp', st.lineProgress.toFixed(3));
-    if (row.classList.contains('has-words')) {
-      const words = row.querySelectorAll('.lv-word');
-      if (this.style === 'word_lift') {
-        if (st.word !== this.activeWord || force) {
-          words.forEach((w, i) => { w.classList.toggle('sung', i <= st.word); w.classList.toggle('cur', i === st.word); });
-          this.activeWord = st.word;
-        }
-      } else {
-        words.forEach((w, i) => { if (i < st.word) w.style.setProperty('--p', '1'); else if (i > st.word) w.style.setProperty('--p', '0'); });
-        if (st.word >= 0 && words[st.word]) words[st.word].style.setProperty('--p', st.progress.toFixed(3));
-      }
+    if (this.style === 'shimmer') row.style.setProperty('--lp', st.lineProgress.toFixed(3));
+    if (this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
+  }
+
+  /** Start (or re-start) the CSS animations of the active line so they match the playback position.
+   *  Done once per line, after a seek or a pause/play change; in between the browser animates on its own. */
+  arm(row, st, pos) {
+    const now = performance.now();
+    const playing = this.playing !== false;
+    const a = this.armed;
+    let need = !a || a.line !== st.line || a.playing !== playing;
+    if (!need) need = playing ? Math.abs(pos - (a.pos + now - a.t)) > 220 : Math.abs(pos - a.pos) > 1;
+    if (!need) return;
+    this.armed = { line: st.line, pos, t: now, playing };
+    const state = playing ? 'running' : 'paused';
+    const line = this.sync.lines[st.line];
+    const words = row.querySelectorAll('.lv-word');
+    if (words.length && line && line.words) {
+      const lift = this.style === 'word_lift';
+      words.forEach((w, i) => {
+        const t = line.words[i];
+        if (!t) return;
+        const d = Math.max(lift ? 320 : 60, t.end_ms - t.start_ms);
+        w.style.animation = lift ? `lv-wl ${d}ms cubic-bezier(.22,.8,.3,1) ${Math.round(t.start_ms - pos)}ms both` : `lv-p ${d}ms linear ${Math.round(t.start_ms - pos)}ms both`;
+        w.style.animationPlayState = state;
+      });
+    } else if (this.style === 'plain_sweep' && line && line.end_ms != null) {
+      row.style.animation = `lv-lp ${Math.max(60, line.end_ms - line.start_ms)}ms linear ${Math.round(line.start_ms - pos)}ms both`;
+      row.style.animationPlayState = state;
     }
   }
 
@@ -201,7 +221,6 @@ export class LyricsView {
   needsFrames() {
     if (!this.sync.synced) return false;
     if (this.style === 'shimmer') return true;
-    if (this.style === 'plain_sweep') return true;
     return false;
   }
 
@@ -210,11 +229,7 @@ export class LyricsView {
     if (!this.sync.synced) return Infinity;
     const starts = this.sync.starts;
     const i = LyricSync.upper(starts, pos);
-    let next = i < starts.length ? starts[i] : Infinity;
-    if (this.style === 'word_lift' && i > 0) {
-      const line = this.sync.lines[i - 1];
-      if (line.words) for (const w of line.words) if (w.start_ms > pos) { next = Math.min(next, w.start_ms); break; }
-    }
+    const next = i < starts.length ? starts[i] : Infinity;
     return next - pos;
   }
 }

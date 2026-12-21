@@ -14,7 +14,8 @@
   --hover: rgba(255, 255, 255, .08);
   color-scheme: dark;
 }
-:root[data-theme="light"] {
+:root[data-theme="light"], .float[data-theme="light"] {
+  --text: #15172bb3; --active: #15172b;
   --ink: #15172b; --ink-dim: #15172bb3; --ink-faint: #15172b66;
   --glass: rgba(255, 255, 255, var(--bg-alpha));
   --glass-strong: rgba(255, 255, 255, calc(var(--bg-alpha) + .25));
@@ -23,6 +24,23 @@
   --hover: rgba(20, 22, 60, .07);
   color-scheme: light;
 }
+/* Pure-black theme for OLED screens (main menu). */
+:root[data-theme="amoled"] {
+  --ink: #f4f5ff; --ink-dim: #f4f5ffa6; --ink-faint: #f4f5ff66;
+  --glass: rgba(16, 16, 18, .92);
+  --glass-strong: #000;
+  --edge: rgba(255, 255, 255, .13);
+  --shadow: 0 10px 40px rgba(0, 0, 0, .6);
+  --hover: rgba(255, 255, 255, .09);
+  color-scheme: dark;
+}
+:root[data-theme="amoled"] select option { background: #000; }
+/* Main menu window: amoled = flat black; custom gradient = the colours chosen in Appearance → Main menu.
+   (`body > .frame` is the main window's own frame, not the preview's.) */
+:root[data-theme="amoled"] body > .frame { background: #000; }
+:root[data-mainbg="grad"] body > .frame { background: linear-gradient(var(--m-angle), color-mix(in srgb, var(--m1) 94%, transparent), color-mix(in srgb, var(--m2) 94%, transparent)); }
+/* Glass blur (main menu): the panels blur what is behind them inside this window. */
+body > .frame .card { backdrop-filter: blur(var(--blur)) saturate(1.15); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.15); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; color: var(--ink); font-family: var(--font); overflow: hidden; user-select: none; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
@@ -125,29 +143,53 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent));
 }
-/* Word lift: each word rises as it is sung (uses word timing; estimated from the line when a song only has line timing) */
-:root[data-lstyle="word_lift"] .lv-word { display: inline-block; white-space: pre; transition: transform .3s cubic-bezier(.2, .9, .3, 1.25), color .3s, text-shadow .3s; }
+/* Word lift and Plain sweep are driven by CSS animations that the script arms once per line (with a negative delay
+   when the line is already under way), so the motion is a continuous curve instead of a step every ~30 ms.
+   The script only wakes up again at the next line, a seek, or a pause. */
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --lp { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes lv-p { from { --p: 0; } to { --p: 1; } }
+@keyframes lv-lp { from { --lp: 0; } to { --lp: 1; } }
+@keyframes lv-wl {
+  0%   { transform: translateY(0); color: color-mix(in srgb, var(--active) 42%, transparent); text-shadow: 0 0 0 transparent; }
+  30%  { transform: translateY(-5px); color: var(--active); text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 75%, transparent), 0 0 6px rgba(255, 255, 255, .4); }
+  100% { transform: translateY(-2px); color: var(--active); text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 38%, transparent); }
+}
+/* Word lift: each word rises and glows as it is sung (word timing; estimated from the line when a song only has line timing) */
+:root[data-lstyle="word_lift"] .lv-word { display: inline-block; white-space: pre; }
 :root[data-lstyle="word_lift"] .lv-line.active .lv-word { color: color-mix(in srgb, var(--active) 42%, transparent); }
-:root[data-lstyle="word_lift"] .lv-line.active .lv-word.sung { color: var(--active); }
-:root[data-lstyle="word_lift"] .lv-line.active .lv-word.cur { transform: translateY(-5px); text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent); }
-/* Plain sweep: a simple left-to-right colour wipe, no glow or movement */
+/* Plain sweep: a soft-edged left-to-right wipe with a gentle glow */
 :root[data-lstyle="plain_sweep"] .lv-line.active {
   transform: none;
-  background-image: linear-gradient(90deg, var(--active) calc(var(--lp) * 100%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--lp) * 100%));
+  background-image: linear-gradient(90deg, var(--active) calc(var(--lp) * 114% - 14%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--lp) * 114%));
   -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 55%, transparent));
 }
 :root[data-lstyle="plain_sweep"] .lv-line.has-words.active { background: none; color: transparent; }
-:root[data-lstyle="plain_sweep"] .lv-line.active .lv-word { --p: 0; background-image: linear-gradient(90deg, var(--active) calc(var(--p) * 100%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--p) * 100%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-lstyle="plain_sweep"] .lv-line.active .lv-word { display: inline-block; white-space: pre; background-image: linear-gradient(90deg, var(--active) calc(var(--p) * 114% - 14%), color-mix(in srgb, var(--active) 40%, transparent) calc(var(--p) * 114%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---- Appearance page: segmented switch and the scaled floating-player preview ---- */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--edge); background: var(--hover); }
+.seg-b { border: 0; background: transparent; padding: 6px 16px; border-radius: 999px; cursor: pointer; color: var(--ink-dim); }
+.seg-b.on { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.card > .seg { margin-bottom: 12px; }
+.pv-stage { display: grid; place-items: center; padding: 22px 10px; border-radius: 16px; background: linear-gradient(135deg, #2b3a67, #5b3a6e 55%, #2a5a63); overflow: hidden; }
+.pv-holder { position: relative; flex: none; }
+.pv { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pv .frame { position: absolute; inset: 0; }
+.pv .drag { display: none; }
 
 .preview { height: 190px; border-radius: calc(var(--radius) * .75); border: 1px solid var(--edge); background: linear-gradient(135deg, #22264a, #3a2456); display: grid; place-items: center; }
 .preview .lv { width: 100%; }
 .mask { -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent); }
 
 /* ---------- floating window ---------- */
-.float-art-bg { position: absolute; inset: -20%; background-size: cover; background-position: center; filter: blur(40px) saturate(1.4); opacity: .5; display: none; pointer-events: none; transform: translateZ(0); will-change: transform; }
-:root[data-artbg="1"] .float-art-bg.on { display: block; }
+.float-art-bg { position: absolute; inset: -20%; background-size: cover; background-position: center; filter: blur(calc(var(--blur) * 1.67)) saturate(1.4); opacity: .5; display: none; pointer-events: none; transform: translateZ(0); will-change: transform; }
+.float[data-artbg="1"] .float-art-bg.on { display: block; }
 .float .frame { background: rgba(20, 21, 36, var(--bg-alpha)); }
-:root[data-theme="light"] .float .frame { background: rgba(246, 247, 255, var(--bg-alpha)); }
+.float[data-theme="light"] .frame { background: rgba(246, 247, 255, var(--bg-alpha)); }
+/* Floating player background: own gradient, or one built from the album colours (g1/g2 are set from script). */
+.float[data-bg="custom_gradient"] .frame, .float[data-bg="album_gradient"] .frame { background: linear-gradient(var(--g-angle), var(--g1), var(--g2)); }
 .float .drag { position: absolute; inset: 0 0 auto 0; height: 30px; z-index: 2; }
 .float .tools { position: absolute; top: 5px; right: 8px; z-index: 3; display: flex; gap: 3px; opacity: 0; transition: opacity .2s; }
 .float:hover .tools, .float:focus-within .tools { opacity: 1; }
@@ -170,14 +212,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .mode-compact .head { flex: 1; min-width: 0; }
 .mode-compact .art { width: 68px; height: 68px; border-radius: 14px; font-size: 26px; }
 .mode-compact .info .t { font-size: 13px; }
-.mode-compact .info .lv { flex: none; height: 1.7em; font-size: calc(var(--fs) * .6); text-align: left; margin-top: 4px; }
+.mode-compact .info .lv { flex: none; height: 1.7em; text-align: left; margin-top: 4px; }
 .mode-compact .info .lv .lv-line { padding-left: 0; }
 .mode-compact .body > .lv { display: none; }
 /* full mode: large artwork, info, lyric lines, progress + controls */
 .mode-full .head { flex-direction: column; text-align: center; padding-top: 16px; gap: 6px; }
 .mode-full .art { width: 150px; height: 150px; }
 .mode-full .info .t { font-size: 16px; }
-.mode-full .body > .lv { font-size: calc(var(--fs) * .8); -webkit-mask-image: linear-gradient(180deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(180deg, transparent, #000 15%, #000 85%, transparent); }
+.mode-full .body > .lv { -webkit-mask-image: linear-gradient(180deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(180deg, transparent, #000 15%, #000 85%, transparent); }
 .mode-full .controls-row { display: flex; }
 
 @media (max-width: 900px) { .sidebar { width: 150px; } .grid2 { grid-template-columns: 1fr; } }
@@ -229,25 +271,34 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
    in 1 px steps (512 steps over --topo-dur), so the screen is redrawn a few times a second instead of 60.
    The animation is paused while the song is paused, and the whole layer is display:none when the style is off. */
 .topo { --tile: 512px; position: absolute; inset: 0; overflow: hidden; display: none; pointer-events: none; contain: layout paint style; }
-:root[data-artbg="1"][data-artstyle^="topography"] .topo.on { display: block; }
-:root[data-artbg="1"][data-artstyle^="topography"] .float-art-bg { display: none !important; }
+.float[data-artbg="1"][data-artstyle^="topography"] .topo.on { display: block; }
+.float[data-artbg="1"][data-artstyle^="topography"] .float-art-bg { display: none !important; }
 .topo::before { content: ""; position: absolute; inset: 0; background:
   radial-gradient(ellipse at 18% 12%, color-mix(in srgb, var(--topo-c0, #7c83ff) 34%, transparent), transparent 62%),
   radial-gradient(ellipse at 88% 92%, color-mix(in srgb, var(--topo-c1, #b27cff) 30%, transparent), transparent 64%); }
 .topo-layer { position: absolute; left: calc(var(--tile) * -1); top: calc(var(--tile) * -1); width: calc(100% + var(--tile)); height: calc(100% + var(--tile));
   background-repeat: repeat; background-size: var(--tile) var(--tile); will-change: transform; animation: topo-drift 170s steps(512) infinite; }
 @keyframes topo-drift { to { transform: translate3d(var(--tile), var(--tile), 0); } }
-:root[data-artstyle="topography_still"] .topo-layer { animation: none; will-change: auto; }
+.float[data-artstyle="topography_still"] .topo-layer { animation: none; will-change: auto; }
 :root[data-playing="0"] .topo-layer { animation-play-state: paused; }
-:root[data-theme="light"] .topo { opacity: .9; }
+.float[data-theme="light"] .topo { opacity: .9; }
 @media (prefers-reduced-motion: reduce) { .topo-layer { animation: none; } }
 
-/* ---- lyrics mode: title and artist beside the small transport buttons ---- */
-.mini-info { display: none; position: absolute; z-index: 2; top: 5px; left: 90px; right: 104px; height: 24px; line-height: 24px; font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
-.mini-info b { color: var(--ink); font-weight: 600; }
+/* ---- lyrics mode: title and artist, centred between the small buttons, shown only while the pointer is over the player.
+   If it does not fit it slides back and forth (distance in --ov, set from script); otherwise it stays still. ---- */
+.mini-info { display: none; position: absolute; z-index: 2; top: 5px; left: 104px; right: 104px; height: 24px; line-height: 24px; font-size: 11.5px; color: var(--ink-dim); text-align: center; white-space: nowrap; overflow: hidden; pointer-events: none; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); opacity: 0; transition: opacity .2s; }
 .mode-lyrics .mini-info { display: block; }
-/* leave room for the buttons on the right when the window is narrow */
-@media (max-width: 330px) { .mini-info { right: 8px; } .float:hover .mini-info { opacity: 0; } }
+.float:hover .mini-info, .float:focus-within .mini-info { opacity: 1; }
+.mi-run { display: inline-block; will-change: transform; animation: mi-slide var(--mi-dur, 10s) ease-in-out infinite; animation-play-state: paused; animation-name: none; }
+.mini-info.slides { -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+.mini-info.slides .mi-run { animation-name: mi-slide; }
+.float:hover .mini-info.slides .mi-run { animation-play-state: running; }
+@keyframes mi-slide { 0%, 18% { transform: translateX(0); } 50%, 68% { transform: translateX(calc(var(--ov) * -1)); } 100% { transform: translateX(0); } }
+.mini-info b { color: var(--ink); font-weight: 600; }
+@media (max-width: 300px) { .mini-info { display: none !important; } }
+/* click-through: the small buttons stay visible so you can see (and click) them; the app lets only these areas take the mouse */
+.float.ct .mini { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .mi-run { animation: none !important; } }
 
 /* ---- volume slider on the right edge (appears on hover; lyrics and full modes) ---- */
 .vol { position: absolute; z-index: 3; right: 8px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 5px; border-radius: 12px; background: rgba(0, 0, 0, .28); opacity: 0; transition: opacity .2s; }

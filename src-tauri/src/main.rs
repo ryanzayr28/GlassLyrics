@@ -3,7 +3,6 @@
 mod commands;
 mod lyrics;
 mod playback;
-mod secrets;
 mod shell;
 mod state;
 
@@ -12,7 +11,6 @@ use glasslyrics_core::cache::Cache;
 use glasslyrics_core::engine::LyricsEngine;
 use glasslyrics_core::provider::LyricsProvider;
 use glasslyrics_core::providers::lrclib::Lrclib;
-use glasslyrics_core::providers::spicy::{KeySlot, SpicyLyrics};
 use glasslyrics_core::settings::Settings;
 use state::{AppState, LyricsUpdate, Queue};
 use std::sync::atomic::AtomicU64;
@@ -56,13 +54,10 @@ fn main() {
             let settings = Settings::load(&settings_path);
             let cache = Arc::new(Cache::open(&dir.join("cache.sqlite")).map_err(|e| format!("cache: {e}"))?);
             cache.purge_expired();
+            cache.purge_provider("spicy_lyrics"); // removed in 0.4.0
 
             let lrclib: Arc<dyn LyricsProvider> = Arc::new(Lrclib::new(env!("CARGO_PKG_VERSION"), HOMEPAGE).map_err(|e| e.to_string())?);
-            // Spicy Lyrics is a fallback: it is asked only when LRCLIB found nothing, and only once the user added a key.
-            let spicy_key = KeySlot::default();
-            spicy_key.set(secrets::load());
-            let spicy: Arc<dyn LyricsProvider> = Arc::new(SpicyLyrics::new(env!("CARGO_PKG_VERSION"), HOMEPAGE, spicy_key.clone()).map_err(|e| e.to_string())?);
-            let mut engine = LyricsEngine::new(vec![lrclib, spicy]);
+            let mut engine = LyricsEngine::new(vec![lrclib]);
             engine.set_priority(&settings.providers.order);
             for s in engine.statuses(vec![]) {
                 engine.set_enabled(&s.info.id, !settings.providers.disabled.contains(&s.info.id));
@@ -97,7 +92,6 @@ fn main() {
                 artwork: Mutex::new(None),
                 lyrics: Mutex::new(LyricsUpdate::status("idle")),
                 generation: AtomicU64::new(0),
-                spicy_key,
                 pending_update: Mutex::new(None),
             });
 
@@ -108,6 +102,7 @@ fn main() {
             shell::restore_float_geometry(&handle);
             shell::setup_tray(&handle)?;
             shell::register_shortcuts(&handle);
+            shell::spawn_click_through_poller(handle.clone());
 
             if !launch_minimized {
                 shell::show_main(&handle);
@@ -157,9 +152,7 @@ fn main() {
             commands::get_update_state,
             commands::volume_get,
             commands::volume_set,
-            commands::spicy_key_status,
-            commands::spicy_set_key,
-            commands::spicy_clear_key,
+            commands::set_hit_regions,
             commands::open_external,
         ])
         .build(tauri::generate_context!())

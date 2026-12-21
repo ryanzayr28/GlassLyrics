@@ -1,6 +1,6 @@
 import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
 import { LyricsView, creditNode } from './lyricsview.js';
-import { TopoBackground } from './topo.js';
+import { TopoBackground, paletteOf } from './topo.js';
 
 const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full'];
@@ -25,13 +25,59 @@ function announceMode(mode) {
   toastTimer = setTimeout(() => t.classList.remove('on'), 1600);
 }
 
+// ---- album-colour gradient: palette of the current cover, computed once per song and only while that background is chosen ----
+let palette = null, paletteSrc;
+const restyle = () => { if (settings) applyAppearance(settings, 'float', palette); };
+async function syncPalette() {
+  if (!settings || settings.appearance.bg_mode !== 'album_gradient') { palette = null; paletteSrc = undefined; return; }
+  const src = lastArtwork;
+  if (src === paletteSrc) return;
+  paletteSrc = src;
+  const p = src ? await paletteOf(src) : null;
+  if (paletteSrc === src) { palette = p; restyle(); }
+}
+
+// ---- title between the buttons: slides only when it does not fit ----
+function fitTitle() {
+  const box = $('mini-info'), run = $('mi-run');
+  box.classList.remove('slides');
+  if (!box.clientWidth) return; // not shown in this mode
+  const ov = Math.ceil(run.offsetWidth - box.clientWidth) + 10;
+  if (ov > 12) {
+    box.style.setProperty('--ov', `${ov}px`);
+    box.style.setProperty('--mi-dur', `${Math.max(8, 4 + ov / 22).toFixed(1)}s`); // ~22 px/s plus pauses at both ends
+    box.classList.add('slides');
+  }
+}
+new ResizeObserver(() => fitTitle()).observe($('mini-info'));
+
+// ---- click-through: tell the backend which areas must keep taking mouse clicks (the small buttons) ----
+let hitKey = '';
+function reportHitRegions() {
+  const on = !!settings && settings.window.click_through;
+  document.body.classList.toggle('ct', on);
+  let rects = [];
+  if (on) {
+    const m = document.body.classList.contains('mode-full') ? $('controls') : $('mini');
+    const r = m.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) rects = [[r.left, r.top, r.width, r.height]];
+  }
+  const key = JSON.stringify(rects);
+  if (key === hitKey) return;
+  hitKey = key;
+  invoke('set_hit_regions', { rects }).catch(() => {});
+}
+window.addEventListener('resize', () => requestAnimationFrame(reportHitRegions));
+
 function setMode(mode) {
   document.body.className = `float mode-${mode}`;
+  document.body.classList.toggle('ct', !!settings && settings.window.click_through);
   // Compact shows the current line under the title; the other modes use the full-width list.
   if (mode === 'compact') { $('info').append($('lv')); view.setLayout('single'); }
   else { $('head').after($('lv')); view.setLayout('list'); }
   view.tick(clock.now(), true);
   driver.kick();
+  requestAnimationFrame(() => { fitTitle(); reportHitRegions(); });
 }
 
 function paintTrack(track, artwork) {
@@ -46,6 +92,8 @@ function paintTrack(track, artwork) {
   $('artbg').classList.toggle('on', !!artwork);
   lastArtwork = artwork || null;
   syncTopo();
+  syncPalette();
+  fitTitle();
 }
 
 /** Compact mode has no lyric list, so the required credit goes on its own line under the artist. */
@@ -75,7 +123,7 @@ function refresh() { paintProgress(); driver.kick(); }
 
 async function init() {
   settings = await invokeWhenReady('get_settings');
-  applyAppearance(settings);
+  applyAppearance(settings, 'float');
   setMode(settings.window.mode);
   $('btn-mode').title = `Mode: ${MODE_NAMES[settings.window.mode]} — click for ${MODE_NAMES[MODES[(MODES.indexOf(settings.window.mode) + 1) % MODES.length]]}`;
 
@@ -93,10 +141,12 @@ async function init() {
     const modeChanged = !settings || s.window.mode !== settings.window.mode;
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
     settings = s;
-    applyAppearance(s);
+    applyAppearance(s, 'float', palette);
     syncTopo();
+    syncPalette();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }
     if (modeChanged) { setMode(s.window.mode); announceMode(s.window.mode); }
+    requestAnimationFrame(() => { fitTitle(); reportHitRegions(); });
   });
 }
 

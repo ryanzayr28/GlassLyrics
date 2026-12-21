@@ -4,7 +4,6 @@ use crate::lyrics as lyr;
 use crate::playback::{self, PlayerState};
 use crate::shell;
 use crate::state::{AppState, LyricsUpdate};
-use glasslyrics_core::catalog::unsupported_providers;
 use glasslyrics_core::engine::ProviderStatus;
 use glasslyrics_core::model::{Lyrics, TrackQuery};
 use glasslyrics_core::settings::Settings;
@@ -32,10 +31,14 @@ pub async fn save_settings(app: AppHandle, st: State<'_, AppState>, mut settings
     settings.window.width = prev.window.width;
     settings.window.height = prev.window.height;
     settings.window.visible = prev.window.visible;
+    // Per-mode sizes are also owned by the backend (it records them as the window is resized).
+    settings.window.sizes = prev.window.sizes.clone();
     if prev.window.mode != settings.window.mode {
-        let (w, h) = shell::mode_size(&settings.window.mode);
-        settings.window.width = w;
-        settings.window.height = h;
+        // Make sure the mode we are leaving remembers its current size even if it was never resized this session.
+        if settings.window.sizes.get(&prev.window.mode).is_none() {
+            let scale = app.get_webview_window("float").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0).max(0.5);
+            settings.window.sizes.set(&prev.window.mode, ((prev.window.width as f64 / scale).round() as u32, (prev.window.height as f64 / scale).round() as u32));
+        }
     }
     *st.settings.lock().unwrap() = settings.clone();
 
@@ -237,14 +240,14 @@ pub async fn lyrics_import(app: AppHandle, st: State<'_, AppState>, path: String
 
 #[tauri::command]
 pub async fn providers_status(st: State<'_, AppState>) -> Res<Vec<ProviderStatus>> {
-    Ok(st.engine.read().await.statuses(unsupported_providers()))
+    Ok(st.engine.read().await.statuses(vec![]))
 }
 
 #[tauri::command]
 pub async fn provider_test(st: State<'_, AppState>, id: String) -> Res<Vec<ProviderStatus>> {
     // The result (success or failure) is recorded in the engine's status either way.
     let _ = st.engine.read().await.test_provider(&id).await;
-    Ok(st.engine.read().await.statuses(unsupported_providers()))
+    Ok(st.engine.read().await.statuses(vec![]))
 }
 
 // ---------- library ----------
@@ -403,26 +406,10 @@ pub async fn install_update(app: AppHandle) -> Res<()> {
     app.restart();
 }
 
-// ---------- Spicy Lyrics key (stored in the Windows Credential Manager; never sent back to the UI) ----------
-
+/// The floating player tells the backend which areas must stay clickable while click-through is on.
 #[tauri::command]
-pub fn spicy_key_status(st: State<AppState>) -> bool {
-    st.spicy_key.get().is_some()
-}
-
-#[tauri::command]
-pub fn spicy_set_key(st: State<AppState>, key: String) -> Res<()> {
-    let key = glasslyrics_core::providers::spicy::validate_key(&key)?;
-    crate::secrets::save(&key)?;
-    st.spicy_key.set(Some(key));
-    Ok(())
-}
-
-#[tauri::command]
-pub fn spicy_clear_key(st: State<AppState>) -> Res<()> {
-    crate::secrets::delete()?;
-    st.spicy_key.set(None);
-    Ok(())
+pub fn set_hit_regions(rects: Vec<[f64; 4]>) {
+    shell::set_hit_regions(rects);
 }
 
 /// Open an https link (e.g. a lyrics credit) in the default browser. Only https, no whitespace.

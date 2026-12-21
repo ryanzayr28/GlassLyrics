@@ -8,8 +8,6 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const HIT_TTL_SECS: u64 = 60 * 60 * 24 * 90;
-/// Spicy Lyrics' developer terms: stored data must be refetched or discarded within 30 days.
-pub const SPICY_TTL_SECS: u64 = 60 * 60 * 24 * 25;
 pub const MISS_TTL_SECS: u64 = 60 * 60 * 6;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +65,13 @@ impl Cache {
         Self::init(Connection::open_in_memory()?)
     }
 
+    /// Forget everything a provider that no longer exists in the app once returned.
+    pub fn purge_provider(&self, provider: &str) {
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute("DELETE FROM lyrics WHERE json LIKE ?1", params![format!("%\"provider\":\"{provider}\"%")]);
+        }
+    }
+
     pub fn get(&self, q: &TrackQuery) -> Option<CacheEntry> {
         let conn = self.conn.lock().ok()?;
         let row: Option<(Option<String>, i64, i64)> = conn
@@ -84,8 +89,7 @@ impl Cache {
     }
 
     pub fn put_hit(&self, q: &TrackQuery, l: &Lyrics) {
-        let ttl = if l.provider == "spicy_lyrics" { SPICY_TTL_SECS } else { HIT_TTL_SECS };
-        self.put(q, serde_json::to_string(l).ok(), false, ttl);
+        self.put(q, serde_json::to_string(l).ok(), false, HIT_TTL_SECS);
     }
 
     pub fn put_miss(&self, q: &TrackQuery) {

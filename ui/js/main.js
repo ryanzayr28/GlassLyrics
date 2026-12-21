@@ -1,5 +1,6 @@
-import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
+import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, floatLook, paintLook, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
 import { LyricsView } from './lyricsview.js';
+import { paletteOf } from './topo.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
 const page = document.getElementById('page');
@@ -17,8 +18,9 @@ let saveTimer = 0;
 function change(mutator) {
   const before = settings.appearance.lyric_style;
   mutator(settings);
-  applyAppearance(settings);
+  applyAppearance(settings, 'main');
   if (settings.appearance.lyric_style !== before && pageCtl && pageCtl.restyle) pageCtl.restyle();
+  if (pageCtl && pageCtl.look) pageCtl.look();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { try { settings = await invoke('save_settings', { settings }); } catch (e) { toast(String(e)); } }, 250);
 }
@@ -172,26 +174,6 @@ function pageLyrics() {
 
 /** API-key box for providers that need the user's own key. The key goes to the Windows Credential Manager through the
  *  backend; it is never shown again, never stored in settings, and never read back into the page. */
-function spicyKeyBox(p, reload) {
-  const input = el('input', { type: 'password', placeholder: 'Paste your secret key (sl_sk_…)', autocomplete: 'off', spellcheck: 'false', style: 'flex:1;min-width:200px' });
-  const status = el('div', { class: 'muted' });
-  const refresh = async () => { try { status.textContent = (await invoke('spicy_key_status')) ? 'A key is stored in Windows Credential Manager.' : 'No key stored yet.'; } catch { status.textContent = ''; } };
-  refresh();
-  const save = async () => {
-    try {
-      await invoke('spicy_set_key', { key: input.value });
-      input.value = '';
-      await refresh();
-      try { await invoke('provider_test', { id: p.info.id }); } catch (e) { toast(String(e)); }
-      reload();
-    } catch (e) { toast(String(e)); }
-  };
-  const remove = async () => { try { await invoke('spicy_clear_key'); await refresh(); reload(); } catch (e) { toast(String(e)); } };
-  return el('div', { style: 'margin-top:10px' },
-    el('div', { class: 'row' }, input, el('button', { class: 'btn primary', text: 'Save key', onclick: save }), el('button', { class: 'btn', text: 'Remove key', onclick: remove })),
-    status);
-}
-
 function pageProviders() {
   const wrap = el('div');
   const draw = (list) => {
@@ -212,7 +194,6 @@ function pageProviders() {
           p.info.supported ? el('label', { class: 'switch' }, sw, el('span')) : null),
         el('div', { class: 'muted', text: `Sync: ${p.info.best_sync}${p.info.fallback ? ' · used only when earlier providers find nothing' : ''} · API key: ${p.info.requires_key ? 'required' : 'not required'}${p.last_success_unix ? ` · last success: ${new Date(p.last_success_unix * 1000).toLocaleString()}` : ''}` }),
         el('div', { class: 'muted', text: p.info.note, style: 'margin-top:6px' }),
-        p.info.id === 'spicy_lyrics' ? spicyKeyBox(p, () => load()) : null,
         p.last_error ? el('div', { class: 'badge err', text: p.last_error, style: 'margin-top:6px;display:inline-block' }) : null,
         p.info.supported ? el('div', { class: 'controls', style: 'margin-top:8px' },
           el('button', { class: 'btn', text: 'Test connection', onclick: async (e) => { e.target.disabled = true; try { draw(await invoke('provider_test', { id: p.info.id })); } catch (er) { toast(String(er)); } } }),
@@ -223,48 +204,145 @@ function pageProviders() {
   const load = async () => draw(await invoke('providers_status'));
   load();
   return [el('h1', { text: 'Providers' }),
-    el('p', { class: 'muted', text: 'A provider is shown as Connected only after a real request to it has succeeded. Services without a documented, permitted API are listed as unsupported with the reason; GlassLyrics does not scrape websites.' }), wrap];
+    el('p', { class: 'muted', text: 'A provider is shown as Connected only after a real request to it has succeeded. Only providers that are really built in are listed here; GlassLyrics does not scrape websites.' }), wrap];
 }
 
-function pageAppearance() {
-  const a = settings.appearance;
-  const lv = el('div', { class: 'lv', style: 'width:100%' });
-  const view = new LyricsView(lv, 'list');
-  const demo = { status: 'found', lyrics: { sync: 'line', instrumental: false, lines: ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in', 'Then the song carries on'].map((text, i) => ({ start_ms: i * 2400, end_ms: (i + 1) * 2400, text, words: [] })) } };
-  view.setUpdate(demo);
-  // The preview plays a short loop so every lyric style can be seen in motion; it stops when you leave this page.
+// ---------- Appearance ----------
+const PV = { compact: [420, 120, 1], lyrics: [460, 260, 1], full: [520, 580, 0.72] }; // window size (logical px) and preview scale
+const MODE_LABEL = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player' };
+let ppMode = null;      // which player mode the Appearance page edits and previews (null = the one the player is in)
+let appTab = 'player';  // 'player' | 'main'
+
+const DEMO = ['Previous lyric line', 'The current line is highlighted', 'And the next one fades in', 'Then the song carries on'];
+function demoLyrics() {
+  const line = (text, i) => {
+    const a = i * 2400, b = a + 2400, ws = text.split(' ');
+    const words = ws.map((w, k) => ({ start_ms: Math.round(a + (k * 2200) / ws.length), end_ms: Math.round(a + ((k + 1) * 2200) / ws.length), text: k < ws.length - 1 ? `${w} ` : w }));
+    return { start_ms: a, end_ms: b, text, words };
+  };
+  return { status: 'found', lyrics: { sync: 'word', instrumental: false, lines: DEMO.map(line) } };
+}
+
+/** The floating player at real size, scaled down, drawn with the same CSS and the same variables as the real window. */
+function floatPreview(mode, onLook) {
+  const [w, h, k] = PV[mode];
+  const lv = el('div', { class: 'lv' });
+  const view = new LyricsView(lv, mode === 'compact' ? 'single' : 'list');
+  view.setUpdate(demoLyrics());
   const t0 = performance.now();
-  const fake = { playing: true, now: () => (performance.now() - t0) % 9600 };
-  const driver = createDriver(view, fake);
+  const driver = createDriver(view, { playing: true, now: () => 2000 + ((performance.now() - t0) % 9000) });
   driver.kick();
-  pageCtl = { restyle: () => { view.restyle(); driver.kick(); }, dispose: () => driver.destroy() };
+  const art = el('div', { class: 'art', text: artwork ? '' : '♪' });
+  if (artwork) art.style.backgroundImage = `url("${artwork}")`;
+  const artbg = el('div', { class: `float-art-bg${artwork ? ' on' : ''}` });
+  if (artwork) artbg.style.backgroundImage = `url("${artwork}")`;
+  const info = el('div', { class: 'info' }, el('div', { class: 't', text: track ? track.title : 'Song title' }), el('div', { class: 'a', text: track ? track.artist || '' : 'Artist' }));
+  const head = el('div', { class: 'head' }, art, info);
+  const body = el('div', { class: 'body' }, head);
+  if (mode === 'compact') info.append(lv); else body.append(lv);
+  if (mode === 'full') {
+    body.append(el('div', { class: 'controls-row' },
+      el('div', { class: 'bar' }, el('i', { style: 'width:38%' })),
+      el('div', { class: 'times' }, el('span', { text: '1:12' }), el('span', { text: '3:08' })),
+      el('div', { class: 'controls' }, el('button', { class: 'btn icon', text: '⏮' }), el('button', { class: 'btn icon big primary', text: '⏸' }), el('button', { class: 'btn icon', text: '⏭' }))));
+  }
+  const mini = el('div', { class: 'mini' }, ...['⏮', '⏸', '⏭'].map((t) => el('button', { class: 'tool', text: t })));
+  const miInfo = el('div', { class: 'mini-info' }, el('span', { class: 'mi-run' }, el('b', { text: track ? track.title : 'Song title' }), el('span', { text: ` · ${track ? track.artist || 'Artist' : 'Artist'}` })));
+  const pv = el('div', { class: `float pv mode-${mode}`, style: `width:${w}px;height:${h}px;transform:scale(${k})` },
+    el('div', { class: 'frame' }, artbg, mini, miInfo, body));
+  const holder = el('div', { class: 'pv-holder', style: `width:${Math.round(w * k)}px;height:${Math.round(h * k)}px` }, pv);
+  let palette = null;
+  const look = () => paintLook(pv, floatLook(settings, mode, palette));
+  look();
+  if (artwork) paletteOf(artwork).then((p) => { palette = p; look(); });
+  return { node: el('div', { class: 'pv-stage' }, holder), look, dispose: () => driver.destroy(), restyle: () => { view.restyle(); driver.kick(); } };
+}
+
+const segmented = (options, get, set) => {
+  const box = el('div', { class: 'seg' });
+  options.forEach(([v, t]) => box.append(el('button', { class: `seg-b${get() === v ? ' on' : ''}`, text: t, onclick: () => set(v) })));
+  return box;
+};
+
+const gradientRows = (get, setKey) => [
+  color('Gradient start', () => get('from'), (v) => setKey('from', v)),
+  color('Gradient end', () => get('to'), (v) => setKey('to', v)),
+  slider('Gradient angle', 0, 360, 5, () => get('angle'), (v) => setKey('angle', v), '°'),
+];
+
+function pageAppearance() {
+  const head = [el('h1', { text: 'Appearance' }),
+    segmented([['player', 'Floating player'], ['main', 'Main menu']], () => appTab, (v) => { appTab = v; show('Appearance'); }),
+    el('div', { class: 'muted', style: 'margin:8px 0 14px', text: appTab === 'player' ? 'These settings only change the floating player. The main menu has its own settings.' : 'These settings only change this window. The floating player has its own settings.' })];
+  return appTab === 'main' ? [...head, ...mainAppearance()] : [...head, ...playerAppearance()];
+}
+
+function mainAppearance() {
+  const m = settings.main;
+  const M = (k) => () => m[k];
+  const SM = (k) => (v) => change((s) => { s.main[k] = v; });
+  return [
+    card('Theme',
+      select('Theme', [['dark', 'Dark glass'], ['amoled', 'AMOLED dark (pure black)'], ['light', 'Light glass']], M('theme'), (v) => { SM('theme')(v); }),
+      color('Accent color', M('accent'), SM('accent'))),
+    card('Background',
+      toggle('Custom background gradient', 'Replaces the theme background of this window with your own gradient.', M('custom_gradient'), (v) => { SM('custom_gradient')(v); show('Appearance'); }),
+      ...(m.custom_gradient ? gradientRows((k) => ({ from: m.gradient_from, to: m.gradient_to, angle: m.gradient_angle })[k], (k, v) => SM({ from: 'gradient_from', to: 'gradient_to', angle: 'gradient_angle' }[k])(v)) : []),
+      el('div', { class: 'muted', text: m.theme === 'amoled' ? 'AMOLED is flat black; a custom gradient replaces it while it is turned on.' : 'The window is translucent (Windows acrylic) unless a theme or gradient covers it.' })),
+    card('Glass',
+      slider('Glass blur', 0, 60, 1, M('blur'), SM('blur'), 'px'),
+      el('div', { class: 'muted', text: 'Blur behind the cards of this window. (The desktop behind the window is blurred by Windows itself and has a fixed strength.)' })),
+  ];
+}
+
+function playerAppearance() {
+  const a = settings.appearance;
+  if (!ppMode) ppMode = settings.window.mode;
+  const mode = ppMode;
+  const pv = floatPreview(mode);
+  pageCtl = { look: pv.look, restyle: pv.restyle, dispose: pv.dispose };
   const A = (k) => () => a[k];
   const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
-  return [el('h1', { text: 'Appearance' }),
-    card('Live preview', el('div', { class: 'preview' }, lv)),
+  const ms = a.modes[mode];
+  const MS = (k) => () => ms[k];
+  const SMs = (k) => (v) => change((s) => { s.appearance.modes[mode][k] = v; });
+  const grad = { from: a.gradient_from, to: a.gradient_to, angle: a.gradient_angle };
+  const keyOf = { from: 'gradient_from', to: 'gradient_to', angle: 'gradient_angle' };
+  return [
+    card('Live preview',
+      segmented(Object.entries(MODE_LABEL), () => mode, (v) => { ppMode = v; show('Appearance'); }),
+      pv.node,
+      el('div', { class: 'muted', style: 'margin-top:8px', text: `Showing ${MODE_LABEL[mode]} mode${mode === settings.window.mode ? ' (the mode the player is in now)' : ''}. Hover the preview to see the small buttons and title.` })),
     el('div', { class: 'grid2' },
-      card('Theme',
-        select('Theme', [['dark', 'Dark Liquid Glass'], ['light', 'Light Liquid Glass']], A('theme'), S('theme')),
-        select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep']], A('lyric_style'), S('lyric_style')),
-        el('div', { class: 'muted', text: 'Word lift and Plain sweep use word timing when a song has it; otherwise word timing is estimated from the line.' }),
+      card(`Text — ${MODE_LABEL[mode]} mode`,
+        slider('Text size', 10, 72, 1, MS('font_size'), SMs('font_size'), 'px'),
+        slider('Font weight', 100, 900, 100, MS('font_weight'), SMs('font_weight')),
+        slider('Line spacing', 1, 3, 0.05, MS('line_spacing'), SMs('line_spacing')),
+        select('Alignment', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], MS('align'), SMs('align')),
+        el('div', { class: 'muted', text: 'Each mode remembers its own text settings.' })),
+      card('Colors',
+        select('Theme', [['dark', 'Dark glass'], ['light', 'Light glass']], A('theme'), S('theme')),
         color('Accent color', A('accent'), S('accent')),
         color('Lyric color', A('text_color'), S('text_color')),
-        color('Active lyric color', A('active_color'), S('active_color')),
-        toggle('Album artwork background', 'Artwork-based background behind the floating player', A('artwork_background'), S('artwork_background')),
-        select('Artwork background style', [['blur', 'Blurred cover'], ['topography', 'Topography (slowly moving contour map)'], ['topography_still', 'Topography (still, lowest cost)']], A('artwork_style'), S('artwork_style'))),
-      card('Glass',
-        slider('Background opacity', 0, 1, 0.01, A('bg_opacity'), S('bg_opacity')),
-        slider('Glass blur', 0, 60, 1, A('blur'), S('blur'), 'px'),
-        slider('Border opacity', 0, 1, 0.01, A('border_opacity'), S('border_opacity')),
-        slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px'))),
-    card('Typography',
+        color('Active lyric color', A('active_color'), S('active_color')))),
+    card('Background',
+      select('Background', [['solid', 'Solid glass'], ['custom_gradient', 'Custom gradient'], ['album_gradient', 'Gradient from the album colors']], A('bg_mode'), (v) => { S('bg_mode')(v); show('Appearance'); }),
+      ...(a.bg_mode === 'custom_gradient' ? gradientRows((k) => grad[k], (k, v) => S(keyOf[k])(v)) : []),
+      ...(a.bg_mode === 'album_gradient' ? [slider('Gradient angle', 0, 360, 5, () => a.gradient_angle, S('gradient_angle'), '°'), el('div', { class: 'muted', text: 'Colors are taken from the cover of the song that is playing (computed once per song). Without a cover the custom gradient colors are used.' })] : []),
+      toggle('Album artwork background', 'Cover-based layer behind the lyrics', A('artwork_background'), S('artwork_background')),
+      select('Artwork background style', [['blur', 'Blurred cover'], ['topography', 'Topography (slowly moving contour map)'], ['topography_still', 'Topography (still, lowest cost)']], A('artwork_style'), S('artwork_style')),
+      slider('Background opacity', 0, 1, 0.01, A('bg_opacity'), S('bg_opacity')),
+      slider('Glass blur', 0, 60, 1, A('blur'), S('blur'), 'px'),
+      el('div', { class: 'muted', text: 'Glass blur softens the blurred-cover background (0 = sharp cover). Blurring the desktop behind the window is not possible from inside a transparent window; use Windows acrylic / Mica on the Window page for that.' }),
+      slider('Border opacity', 0, 1, 0.01, A('border_opacity'), S('border_opacity')),
+      slider('Corner radius', 0, 48, 1, A('corner_radius'), S('corner_radius'), 'px')),
+    card('Lyrics',
+      select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep']], A('lyric_style'), S('lyric_style')),
+      el('div', { class: 'muted', text: 'Word lift and Plain sweep use word timing when a song has it; otherwise word timing is estimated from the line.' }),
+      select('Lyric animation', [['smooth', 'Smooth scroll'], ['fade', 'Fade only'], ['none', 'None']], A('animation'), S('animation')),
       select('Font preset', FONT_PRESETS.map(([id, label]) => [id, label]), () => (FONT_PRESETS.find(([, , v]) => v === a.font_family) || ['custom'])[0], (id) => { const f = FONT_PRESETS.find(([k]) => k === id); if (f && f[2]) { change((s) => { s.appearance.font_family = f[2]; }); show('Appearance'); } }),
-      textRow('Font family', A('font_family'), S('font_family'), 'SF Pro Display is used when installed (Apple does not allow bundling it); otherwise the bundled Inter, which looks very similar.'),
-      slider('Font size', 12, 72, 1, A('font_size'), S('font_size'), 'px'),
-      slider('Font weight', 100, 900, 100, A('font_weight'), S('font_weight')),
-      slider('Line spacing', 1, 3, 0.05, A('line_spacing'), S('line_spacing')),
-      select('Alignment', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], A('align'), S('align')),
-      select('Lyric animation', [['smooth', 'Smooth scroll'], ['fade', 'Fade only'], ['none', 'None']], A('animation'), S('animation')))];
+      textRow('Font family', A('font_family'), S('font_family'), 'SF Pro Display is used when installed (Apple does not allow bundling it); otherwise the bundled Inter, which looks very similar.')),
+  ];
 }
 
 function pageWindow() {
@@ -394,7 +472,7 @@ async function init() {
   PAGES.forEach((p) => nav.append(el('button', { class: 'nav', text: p, onclick: () => show(p) })));
 
   settings = await invokeWhenReady('get_settings');
-  applyAppearance(settings);
+  applyAppearance(settings, 'main');
   const cur = await safe('get_current_track', () => invokeWhenReady('get_current_track'), { track: null, artwork: null });
   track = cur.track; artwork = cur.artwork;
   lyricsState = await safe('get_lyrics_state', () => invokeWhenReady('get_lyrics_state'), lyricsState);
@@ -410,11 +488,13 @@ async function init() {
   listen('lyrics-update', (u) => { lyricsState = u; if (pageCtl && pageCtl.lyrics) pageCtl.lyrics(u); });
   listen('settings-changed', (s) => {
     const styleChanged = settings.appearance.lyric_style !== s.appearance.lyric_style;
-    settings = s; applyAppearance(s);
+    const modeChanged = settings.window.mode !== s.window.mode;
+    settings = s; applyAppearance(s, 'main');
+    if (modeChanged) ppMode = null; // the Appearance page follows the player's mode again
     if (styleChanged && pageCtl && pageCtl.restyle) pageCtl.restyle();
     if (pageCtl && pageCtl.settings) pageCtl.settings();
     // Switches like click-through can change from the tray; refresh the Window page if open.
-    if (current === 'Window') show('Window');
+    if (current === 'Window' || (current === 'Appearance' && modeChanged)) show(current);
   });
 }
 init().catch((e) => showFatal('Startup', e));

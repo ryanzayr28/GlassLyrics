@@ -34,29 +34,67 @@ export function fmtTime(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Push appearance settings into CSS custom properties (clamped again server-side). */
-export function applyAppearance(s) {
+const rgbOf = (hex) => {
+  let h = String(hex).replace('#', '');
+  if (h.length === 3) h = [...h].map((c) => c + c).join('');
+  const n = parseInt(h.slice(0, 6), 16);
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [32, 34, 54];
+};
+export const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
+/** Move a colour towards black (t > 0) or white (t < 0). */
+export const shade = (c, t) => (t >= 0 ? c.map((v) => v * (1 - t)) : c.map((v) => v + (255 - v) * -t));
+
+/** Everything the floating player's look is made of, as CSS variables + data attributes. Used for the real player
+ *  window and for the scaled-down preview in the main window, so the two can never disagree.
+ *  `palette` = up to 3 [r,g,b] colours taken from the album cover (used by the "album" gradient). */
+export function floatLook(s, mode, palette) {
   const a = s.appearance;
-  const r = document.documentElement;
-  r.dataset.theme = a.theme;
-  r.dataset.anim = a.animation;
-  r.dataset.lstyle = a.lyric_style;
-  const set = (k, v) => r.style.setProperty(k, v);
-  set('--accent', a.accent);
-  set('--font', a.font_family);
-  set('--fs', `${a.font_size}px`);
-  set('--fw', String(a.font_weight));
-  set('--text', a.text_color);
-  set('--active', a.active_color);
-  set('--bg-alpha', String(a.bg_opacity));
-  set('--blur', `${a.blur}px`);
-  set('--border-alpha', String(a.border_opacity));
-  set('--radius', `${a.corner_radius}px`);
-  set('--lh', String(a.line_spacing));
-  set('--align', a.align);
-  set('--win-opacity', String(s.window.opacity));
-  r.dataset.artbg = a.artwork_background ? '1' : '0';
-  r.dataset.artstyle = a.artwork_style || 'blur';
+  const m = (a.modes && a.modes[mode]) || a;
+  const light = a.theme === 'light';
+  let g1 = rgbOf(a.gradient_from), g2 = rgbOf(a.gradient_to);
+  if (a.bg_mode === 'album_gradient') {
+    const p = palette && palette.length ? palette : [rgbOf(a.gradient_from), rgbOf(a.gradient_to)];
+    g1 = shade(p[0], light ? -0.55 : 0.5);
+    g2 = shade(p[1] || p[0], light ? -0.45 : 0.68);
+  }
+  return {
+    vars: {
+      '--accent': a.accent, '--font': a.font_family,
+      '--fs': `${m.font_size}px`, '--fw': String(m.font_weight), '--lh': String(m.line_spacing), '--align': m.align,
+      '--text': a.text_color, '--active': a.active_color,
+      '--bg-alpha': String(a.bg_opacity), '--blur': `${a.blur}px`, '--border-alpha': String(a.border_opacity), '--radius': `${a.corner_radius}px`,
+      '--win-opacity': String(s.window.opacity),
+      '--g1': rgba(g1, a.bg_opacity), '--g2': rgba(g2, a.bg_opacity), '--g-angle': `${a.gradient_angle}deg`,
+    },
+    attrs: { theme: a.theme, anim: a.animation, lstyle: a.lyric_style, artbg: a.artwork_background ? '1' : '0', artstyle: a.artwork_style || 'blur', bg: a.bg_mode || 'solid' },
+  };
+}
+
+export function paintLook(node, look) {
+  for (const [k, v] of Object.entries(look.vars)) node.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(look.attrs)) node.dataset[k] = v;
+}
+
+/** The main menu window's own look. It never reads the floating player's colours, sizes or theme. */
+export function mainLook(s) {
+  const m = s.main;
+  return {
+    vars: {
+      '--accent': m.accent, '--blur': `${m.blur}px`,
+      '--m1': m.gradient_from, '--m2': m.gradient_to, '--m-angle': `${m.gradient_angle}deg`,
+      '--fs': '22px', '--fw': '700', '--lh': '1.5', '--align': 'center',
+    },
+    attrs: { theme: m.theme, anim: s.appearance.animation, lstyle: s.appearance.lyric_style, mainbg: m.custom_gradient ? 'grad' : 'theme' },
+  };
+}
+
+/** Push settings into CSS custom properties (clamped again server-side).
+ *  kind 'main' = the main menu window, otherwise the floating player (`mode` = its current window mode). */
+export function applyAppearance(s, kind = 'float', palette) {
+  if (kind === 'main') return paintLook(document.documentElement, mainLook(s));
+  const look = floatLook(s, s.window.mode, palette);
+  paintLook(document.documentElement, look);
+  paintLook(document.body, look); // the player's own rules read the attributes from the .float element (body)
 }
 
 /** Player position clock. The player is the reference; we only interpolate between its samples. */
@@ -99,6 +137,7 @@ export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
     timer = 0;
     if (!alive || document.hidden) return;
     const pos = clock.now();
+    view.playing = clock.playing;
     view.tick(pos);
     if (extra) extra(pos);
     if (!clock.playing) return;

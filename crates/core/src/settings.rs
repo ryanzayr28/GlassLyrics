@@ -27,6 +27,84 @@ pub struct Appearance {
     pub artwork_background: bool,
     /// What the artwork background looks like: "blur" | "topography" (slowly drifting contour map) | "topography_still".
     pub artwork_style: String,
+    /// Floating-player background: "solid" | "custom_gradient" | "album_gradient" (colors taken from the cover).
+    pub bg_mode: String,
+    pub gradient_from: String,
+    pub gradient_to: String,
+    pub gradient_angle: f32,
+    /// Text size / weight / spacing / alignment, remembered separately for each window mode.
+    pub modes: ModeStyles,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModeStyle {
+    pub font_size: f32,
+    pub font_weight: u16,
+    pub line_spacing: f32,
+    pub align: String,
+}
+
+impl ModeStyle {
+    fn new(font_size: f32) -> Self {
+        Self { font_size, font_weight: 700, line_spacing: 1.5, align: "center".into() }
+    }
+    fn sanitize(&mut self, d: &ModeStyle) {
+        self.font_size = clamp(self.font_size, 10.0, 72.0, d.font_size);
+        self.font_weight = self.font_weight.clamp(100, 900);
+        self.line_spacing = clamp(self.line_spacing, 1.0, 3.0, d.line_spacing);
+        self.align = one_of(&self.align, &["left", "center", "right"], &d.align);
+    }
+}
+
+impl Default for ModeStyle {
+    fn default() -> Self {
+        Self::new(24.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModeStyles {
+    pub compact: ModeStyle,
+    pub lyrics: ModeStyle,
+    pub full: ModeStyle,
+}
+
+impl Default for ModeStyles {
+    fn default() -> Self {
+        Self { compact: ModeStyle::new(15.0), lyrics: ModeStyle::new(24.0), full: ModeStyle::new(20.0) }
+    }
+}
+
+impl ModeStyles {
+    /// Build per-mode styles from the single set of values older versions stored.
+    fn from_legacy(a: &Appearance) -> Self {
+        let mk = |k: f32| ModeStyle { font_size: (a.font_size * k).clamp(10.0, 72.0), font_weight: a.font_weight, line_spacing: a.line_spacing, align: a.align.clone() };
+        Self { compact: mk(0.6), lyrics: mk(1.0), full: mk(0.8) }
+    }
+}
+
+/// Look of the main menu window. Independent from the floating player.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MainAppearance {
+    /// "dark" | "amoled" (pure black) | "light"
+    pub theme: String,
+    pub accent: String,
+    /// Use the gradient below instead of the theme's own background.
+    pub custom_gradient: bool,
+    pub gradient_from: String,
+    pub gradient_to: String,
+    pub gradient_angle: f32,
+    /// Blur strength of the glass panels (px).
+    pub blur: f32,
+}
+
+impl Default for MainAppearance {
+    fn default() -> Self {
+        Self { theme: "dark".into(), accent: "#7c8cff".into(), custom_gradient: false, gradient_from: "#1b1f3a".into(), gradient_to: "#3a1f4a".into(), gradient_angle: 135.0, blur: 24.0 }
+    }
 }
 
 /// Apple Music lyrics use SF Pro Display. Apple's font cannot be redistributed, so we list it first
@@ -54,6 +132,11 @@ impl Default for Appearance {
             lyric_style: "rise_glow".into(),
             artwork_background: true,
             artwork_style: "blur".into(),
+            bg_mode: "solid".into(),
+            gradient_from: "#1b1f3a".into(),
+            gradient_to: "#3a1f4a".into(),
+            gradient_angle: 135.0,
+            modes: ModeStyles::default(),
         }
     }
 }
@@ -71,11 +154,38 @@ pub struct WindowSettings {
     pub mode: String,     // "compact" | "lyrics" | "full"
     pub backdrop: String, // "css" | "acrylic" | "mica"
     pub visible: bool,
+    /// Last size (logical px) the player had in each mode; `None` = use the mode's default size.
+    pub sizes: ModeSizes,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModeSizes {
+    pub compact: Option<(u32, u32)>,
+    pub lyrics: Option<(u32, u32)>,
+    pub full: Option<(u32, u32)>,
+}
+
+impl ModeSizes {
+    pub fn get(&self, mode: &str) -> Option<(u32, u32)> {
+        match mode {
+            "compact" => self.compact,
+            "full" => self.full,
+            _ => self.lyrics,
+        }
+    }
+    pub fn set(&mut self, mode: &str, size: (u32, u32)) {
+        match mode {
+            "compact" => self.compact = Some(size),
+            "full" => self.full = Some(size),
+            _ => self.lyrics = Some(size),
+        }
+    }
 }
 
 impl Default for WindowSettings {
     fn default() -> Self {
-        Self { always_on_top: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false }
+        Self { always_on_top: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false, sizes: ModeSizes::default() }
     }
 }
 
@@ -116,7 +226,10 @@ pub struct LibrarySettings {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Floating player look (the key is `appearance` for compatibility with older settings files).
     pub appearance: Appearance,
+    /// Main menu window look.
+    pub main: MainAppearance,
     pub window: WindowSettings,
     pub general: General,
     pub providers: ProviderSettings,
@@ -164,7 +277,33 @@ impl Settings {
         a.artwork_style = one_of(&a.artwork_style, &["blur", "topography", "topography_still"], &d.artwork_style);
         a.lyric_style = one_of(&a.lyric_style, &["rise_glow", "shimmer", "word_lift", "plain_sweep"], &d.lyric_style);
 
+        a.bg_mode = one_of(&a.bg_mode, &["solid", "custom_gradient", "album_gradient"], &d.bg_mode);
+        a.gradient_from = safe_color(&a.gradient_from, &d.gradient_from);
+        a.gradient_to = safe_color(&a.gradient_to, &d.gradient_to);
+        a.gradient_angle = clamp(a.gradient_angle, 0.0, 360.0, d.gradient_angle);
+        let dm = ModeStyles::default();
+        a.modes.compact.sanitize(&dm.compact);
+        a.modes.lyrics.sanitize(&dm.lyrics);
+        a.modes.full.sanitize(&dm.full);
+
+        let md = MainAppearance::default();
+        let m = &mut self.main;
+        m.theme = one_of(&m.theme, &["dark", "amoled", "light"], &md.theme);
+        m.accent = safe_color(&m.accent, &md.accent);
+        m.gradient_from = safe_color(&m.gradient_from, &md.gradient_from);
+        m.gradient_to = safe_color(&m.gradient_to, &md.gradient_to);
+        m.gradient_angle = clamp(m.gradient_angle, 0.0, 360.0, md.gradient_angle);
+        m.blur = clamp(m.blur, 0.0, 60.0, md.blur);
+
         let w = &mut self.window;
+        let fix = |o: &mut Option<(u32, u32)>| {
+            if let Some((a, b)) = o {
+                *o = Some(((*a).clamp(240, 4000), (*b).clamp(100, 3000)));
+            }
+        };
+        fix(&mut w.sizes.compact);
+        fix(&mut w.sizes.lyrics);
+        fix(&mut w.sizes.full);
         w.opacity = clamp(w.opacity, 0.2, 1.0, 1.0);
         w.width = w.width.clamp(240, 4000);
         w.height = w.height.clamp(120, 3000);
@@ -190,6 +329,10 @@ impl Settings {
             },
             Err(_) => Settings::default(),
         };
+        // Files from before 0.4.0 have no per-mode text styles / separate main-menu look: derive them from the old values.
+        if let Ok(raw) = fs::read_to_string(path).map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap_or_default()) {
+            s.migrate_legacy(&raw);
+        }
         // Settings saved by v0.1.0 still hold the old default font; move them to the new default.
         if s.appearance.font_family == OLD_DEFAULT_FONT {
             s.appearance.font_family = DEFAULT_FONT.into();
@@ -199,6 +342,18 @@ impl Settings {
         }
         s.sanitize();
         s
+    }
+
+    fn migrate_legacy(&mut self, raw: &serde_json::Value) {
+        let ap = raw.get("appearance");
+        if ap.is_some_and(|a| a.is_object() && a.get("modes").is_none()) {
+            self.appearance.modes = ModeStyles::from_legacy(&self.appearance);
+        }
+        if ap.is_some_and(|a| a.is_object()) && raw.get("main").is_none() {
+            self.main.theme = if self.appearance.theme == "light" { "light".into() } else { "dark".into() };
+            self.main.accent = self.appearance.accent.clone();
+            self.main.blur = self.appearance.blur;
+        }
     }
 
     /// Overlay each stored value onto the defaults, keeping it only if the result still deserializes.
@@ -321,5 +476,52 @@ mod tests {
         assert_eq!(s.appearance.font_family, Appearance::default().font_family);
         assert_eq!(s.window.width, 240);
         assert_eq!(s.window.mode, "lyrics");
+    }
+
+    #[test]
+    fn old_file_gets_per_mode_styles_and_separate_main_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        fs::write(&p, r##"{"appearance":{"theme":"light","accent":"#112233","font_size":30.0,"font_weight":500,"align":"left","line_spacing":2.0}}"##).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.appearance.modes.lyrics.font_size, 30.0);
+        assert_eq!(l.appearance.modes.compact.font_size, 18.0);
+        assert_eq!(l.appearance.modes.full.font_size, 24.0);
+        assert_eq!(l.appearance.modes.compact.font_weight, 500);
+        assert_eq!(l.appearance.modes.full.align, "left");
+        assert_eq!((l.main.theme.as_str(), l.main.accent.as_str()), ("light", "#112233"));
+        // Once saved in the new format, nothing is re-derived.
+        let mut n = l.clone();
+        n.appearance.modes.compact.font_size = 12.0;
+        n.main.theme = "amoled".into();
+        n.save(&p).unwrap();
+        let again = Settings::load(&p);
+        assert_eq!(again.appearance.modes.compact.font_size, 12.0);
+        assert_eq!(again.main.theme, "amoled");
+    }
+
+    #[test]
+    fn new_fields_are_sanitized_and_sizes_roundtrip() {
+        let mut s = Settings::default();
+        s.appearance.bg_mode = "rainbow".into();
+        s.appearance.gradient_from = "url(x)".into();
+        s.appearance.modes.compact.font_size = 500.0;
+        s.main.theme = "neon".into();
+        s.main.gradient_to = "red".into();
+        s.window.sizes.set("compact", (1, 99999));
+        s.window.sizes.set("full", (600, 700));
+        s.sanitize();
+        assert_eq!(s.appearance.bg_mode, "solid");
+        assert_eq!(s.appearance.gradient_from, "#1b1f3a");
+        assert_eq!(s.appearance.modes.compact.font_size, 72.0);
+        assert_eq!(s.main.theme, "dark");
+        assert_eq!(s.main.gradient_to, "#3a1f4a");
+        assert_eq!(s.window.sizes.get("compact"), Some((240, 3000)));
+        assert_eq!(s.window.sizes.get("full"), Some((600, 700)));
+        assert_eq!(s.window.sizes.get("lyrics"), None);
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("s.json");
+        s.save(&p).unwrap();
+        assert_eq!(Settings::load(&p).window.sizes.get("full"), Some((600, 700)));
     }
 }
