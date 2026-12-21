@@ -67,8 +67,7 @@ pub fn mode_size(mode: &str) -> (u32, u32) {
 #[cfg(windows)]
 pub fn round_window(w: &tauri::WebviewWindow, radius: f64) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
-    use windows::Win32::UI::WindowsAndMessaging::SetWindowRgn;
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
     let Ok(h) = w.hwnd() else { return };
     let hwnd = HWND(h.0 as *mut core::ffi::c_void);
     if w.is_maximized().unwrap_or(false) || w.is_fullscreen().unwrap_or(false) || radius <= 0.5 {
