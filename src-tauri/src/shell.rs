@@ -311,20 +311,19 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
             IGNORE_RESIZE_UNTIL.store(now_ms() + 600, Ordering::Relaxed);
             let _ = f.set_size(PhysicalSize::new(pw, ph));
             // ...and the spot it had last time, if that is still on a connected monitor.
-            if let Some((x, y)) = new.window.positions.get(&new.window.mode) {
-                if position_visible(&f, x, y) {
-                    let _ = f.set_position(PhysicalPosition::new(x, y));
-                }
+            // (Window calls go through the main thread, so they must never be made while the settings lock is held:
+            // the main thread's resize/move handlers take that lock too, and the app would freeze.)
+            let spot = new.window.positions.get(&new.window.mode).filter(|&(x, y)| position_visible(&f, x, y));
+            if let Some((x, y)) = spot {
+                let _ = f.set_position(PhysicalPosition::new(x, y));
             }
             let st = app.state::<AppState>();
             let mut s = st.settings.lock().unwrap();
             s.window.width = pw;
             s.window.height = ph;
-            if let Some((x, y)) = new.window.positions.get(&new.window.mode) {
-                if position_visible(&f, x, y) {
-                    s.window.x = Some(x);
-                    s.window.y = Some(y);
-                }
+            if let Some((x, y)) = spot {
+                s.window.x = Some(x);
+                s.window.y = Some(y);
             }
         }
     }
