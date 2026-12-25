@@ -1,6 +1,8 @@
-import { el, LyricSync, invoke } from './common.js';
+import { el, LyricSync, invoke, lyricsCfg } from './common.js';
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+/** Blur steps per distance (in units of the falloff-blur setting), as in Brio: 0, 1, 1, 1.7, 2.4. */
+const FALL = [0, 1, 1, 1.7, 2.4];
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
 
 /** Split a line into estimated word timings (used by "Word lift" when a song only has line timing). */
@@ -61,6 +63,7 @@ export class LyricsView {
     this.root.replaceChildren(this.inner);
     this.update = null;
     this.style = currentStyle();
+    this.cfgKey = lyricsCfg.domKey;
     if (opts.scrollable) root.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
   }
 
@@ -96,7 +99,8 @@ export class LyricsView {
     this.update = update;
     this.style = currentStyle();
     let lyrics = update && update.status === 'found' ? update.lyrics : null;
-    if (this.style === 'word_lift') lyrics = withEstimatedWords(lyrics);
+    this.cfgKey = lyricsCfg.domKey;
+    if (this.style === 'word_lift' && lyricsCfg.word_by_word) lyrics = withEstimatedWords(lyrics);
     this.sync = new LyricSync(lyrics);
     this.shown = lyrics;
     this.active = -2;
@@ -122,15 +126,25 @@ export class LyricsView {
     if (!l.lines.length) return this.message('No lyrics found.');
 
     // Word spans are only needed by the two word-aware styles (and only for lines that have word timing).
-    const wantWords = this.style === 'word_lift' || this.style === 'plain_sweep';
+    const wantWords = lyricsCfg.word_by_word && (this.style === 'word_lift' || this.style === 'plain_sweep');
     this.rows = l.lines.filter((ln) => this.sync.synced ? ln.start_ms != null : true).map((ln) => {
       const row = el('div', { class: 'lv-line' });
-      if (wantWords && ln.words && ln.words.length) {
+      const blank = !(ln.text || '').trim() && !(ln.words && ln.words.length);
+      if (blank && this.sync.synced && lyricsCfg.instrumental_dots && (ln.end_ms == null || ln.end_ms - ln.start_ms >= 4000)) {
+        // Long instrumental gap: three dots instead of a lone note.
+        row.classList.add('lv-gap');
+        row.append(el('i'), el('i'), el('i'));
+      } else if (wantWords && ln.words && ln.words.length) {
         row.classList.add('has-words');
-        ln.words.forEach((w, i) => row.append(el('span', { class: 'lv-word', text: w.text + (i < ln.words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
+        // TTML carries its own spaces (syllables of one word must stay glued); other sources get a space between words.
+        const exact = l.provider === 'local-ttml';
+        ln.words.forEach((w, i) => row.append(el('span', { class: 'lv-word', text: w.text + (!exact && i < ln.words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
       } else {
-        row.textContent = ln.text || '♪';
+        row.append(ln.text || '♪');
       }
+      if (lyricsCfg.background_vocals && ln.background) row.append(el('span', { class: 'lv-bg', text: ln.background }));
+      if (lyricsCfg.duet_alignment && ln.align === 'end') row.classList.add('end');
+      if (this.sync.synced && !this.opts.preview) row.addEventListener('click', () => this.seekTo(ln));
       return row;
     });
     this.inner.classList.toggle('plain', !this.sync.synced);
@@ -140,8 +154,16 @@ export class LyricsView {
     this.tick(0, true);
   }
 
+  /** Click on a line: jump there (the other app decides whether it honours it when following another app). */
+  seekTo(ln) {
+    if (!lyricsCfg.click_to_seek || this.layout === 'single' || ln.start_ms == null) return;
+    this.setManual(false);
+    invoke('player_seek', { ms: Math.max(0, Math.round(ln.start_ms + lyricsCfg.offsetMs)) }).catch(() => {});
+  }
+
   /** Call from an animation frame or on state change. Cheap when nothing changed. */
   tick(posMs, force = false) {
+    if (this.cfgKey !== lyricsCfg.domKey && this.update) { this.setUpdate(this.update); force = true; }
     if (!this.sync.synced) return;
     const st = this.sync.stateAt(posMs);
     if (st.line !== this.active || force) {
@@ -152,6 +174,9 @@ export class LyricsView {
         r.classList.toggle('active', i === st.line);
         r.classList.toggle('near', Math.abs(i - st.line) === 1);
         r.classList.toggle('past', i < st.line);
+        // Distance falloff: lines further from the current one get blurrier and fainter (--d = steps away, capped).
+        const d = st.line < 0 ? 0 : Math.min(4, Math.abs(i - st.line));
+        r.style.setProperty('--d', FALL[d]);
         if (this.style === 'shimmer') r.style.setProperty('--lp', '0');
         if (r.classList.contains('has-words')) r.querySelectorAll('.lv-word').forEach((w) => { w.style.setProperty('--p', '0'); w.classList.remove('sung', 'cur'); });
       });

@@ -295,7 +295,7 @@ mod tests {
             language: None,
             sync,
             instrumental: false,
-            lines: vec![LyricLine { start_ms: Some(0), end_ms: None, text: "x".into(), words: vec![] }],
+            lines: vec![LyricLine::new(Some(0), None, "x".into(), vec![])],
             credit: None,
         }
     }

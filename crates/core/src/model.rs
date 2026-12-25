@@ -45,6 +45,26 @@ pub struct LyricLine {
     pub end_ms: Option<u64>,
     pub text: String,
     pub words: Vec<WordTiming>,
+    /// Which side a duet line sits on (second singer = `End`). Only set by sources that know the singers.
+    #[serde(default)]
+    pub align: Align,
+    /// Background / backing vocal shown small under the line, e.g. the "(ooh)" in "Hello (ooh)".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+}
+
+impl LyricLine {
+    pub fn new(start_ms: Option<u64>, end_ms: Option<u64>, text: String, words: Vec<WordTiming>) -> Self {
+        Self { start_ms, end_ms, text, words, align: Align::Start, background: None }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    #[default]
+    Start,
+    End,
 }
 
 /// One attributed party, e.g. the uploader of a community sync. `url` is only ever an https link.

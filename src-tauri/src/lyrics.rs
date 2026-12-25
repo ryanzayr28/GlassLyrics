@@ -34,6 +34,20 @@ pub fn lyrics_from_lrc(text: &str, track: &library::TrackInfo, provider: &str, s
     })
 }
 
+pub fn lyrics_from_ttml(text: &str, track: &library::TrackInfo, source: Option<String>) -> Result<Lyrics, String> {
+    let parsed = glasslyrics_core::ttml::parse_ttml(text).map_err(|e| e.to_string())?;
+    Ok(Lyrics {
+        meta: TrackMeta { title: track.title.clone(), artist: track.artist.clone(), album: track.album.clone(), duration_secs: track.duration_secs },
+        provider: "local-ttml".into(),
+        source_url: source,
+        language: None,
+        sync: parsed.sync,
+        instrumental: false,
+        lines: parsed.lines,
+        credit: None,
+    })
+}
+
 fn is_current(app: &AppHandle, generation: u64) -> bool {
     app.state::<AppState>().generation.load(Ordering::SeqCst) == generation
 }
@@ -43,8 +57,19 @@ pub async fn lookup_for_current(app: AppHandle, generation: u64) {
     let Some(track) = st.track.lock().unwrap().clone() else { return };
     set_update(&app, LyricsUpdate::status("searching"));
 
-    // 1. Sidecar .lrc next to the audio file always wins: it is the user's own file.
+    // 1. Sidecar files next to the audio always win: they are the user's own. A .ttml (word timing) is tried first.
     if track.has_lrc {
+        if let Some(ttml) = library::sidecar_ttml(Path::new(&track.path)) {
+            match library::read_lrc_file(&ttml).and_then(|t| lyrics_from_ttml(&t, &track, Some(ttml.to_string_lossy().into()))) {
+                Ok(l) => {
+                    if is_current(&app, generation) {
+                        set_update(&app, LyricsUpdate { status: "found".into(), lyrics: Some(l), ..Default::default() });
+                    }
+                    return;
+                }
+                Err(e) => eprintln!("ignoring unusable sidecar TTML: {e}"),
+            }
+        }
         if let Some(lrc) = library::sidecar_lrc(Path::new(&track.path)) {
             match library::read_lrc_file(&lrc).and_then(|t| lyrics_from_lrc(&t, &track, "local-lrc", Some(lrc.to_string_lossy().into()))) {
                 Ok(l) => {

@@ -252,6 +252,36 @@ impl Default for General {
     }
 }
 
+/// Lyrics behaviour, independent of the visual style (which lives in `appearance`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LyricsSettings {
+    /// Highlight word by word when the lyrics carry word timing (enhanced LRC / TTML).
+    pub word_by_word: bool,
+    /// Click a line to jump to it.
+    pub click_to_seek: bool,
+    /// Show backing vocals "(ooh)" small under their line.
+    pub background_vocals: bool,
+    /// Put second singers of a duet on the opposite side (only when the source tells who sings).
+    pub duet_alignment: bool,
+    /// Show animated dots during instrumental gaps (4 s or longer).
+    pub instrumental_dots: bool,
+    /// Lines further from the current one get progressively blurrier and fainter.
+    pub distance_falloff: bool,
+    /// Extra blur per step of distance, in px (0..4).
+    pub falloff_blur: f32,
+    /// Turn off line gliding, lift and glow animations (highlighting still follows the song).
+    pub reduce_motion: bool,
+    /// Never blur lyric lines (cheaper on weak GPUs).
+    pub reduce_blur: bool,
+}
+
+impl Default for LyricsSettings {
+    fn default() -> Self {
+        Self { word_by_word: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, distance_falloff: true, falloff_blur: 1.0, reduce_motion: false, reduce_blur: false }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProviderSettings {
@@ -277,6 +307,8 @@ pub struct Settings {
     pub general: General,
     pub providers: ProviderSettings,
     pub library: LibrarySettings,
+    /// How lyrics behave (separate from how they look).
+    pub lyrics: LyricsSettings,
 }
 
 fn clamp(v: f32, lo: f32, hi: f32, default: f32) -> f32 {
@@ -301,6 +333,7 @@ fn one_of(s: &str, allowed: &[&str], default: &str) -> String {
 
 impl Settings {
     pub fn sanitize(&mut self) {
+        self.lyrics.falloff_blur = clamp(self.lyrics.falloff_blur, 0.0, 4.0, 1.0);
         let d = Appearance::default();
         let a = &mut self.appearance;
         a.theme = one_of(&a.theme, &["dark", "light"], &d.theme);
@@ -507,6 +540,17 @@ mod tests {
         fs::write(&p, "{not json").unwrap();
         assert_eq!(Settings::load(&p), Settings::default());
         assert!(dir.path().join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn lyrics_settings_default_and_clamp() {
+        let mut s: Settings = serde_json::from_str(r#"{"lyrics":{"click_to_seek":false,"falloff_blur":99}}"#).unwrap();
+        assert!(!s.lyrics.click_to_seek && s.lyrics.word_by_word);
+        s.sanitize();
+        assert_eq!(s.lyrics.falloff_blur, 4.0);
+        s.lyrics.falloff_blur = f32::NAN;
+        s.sanitize();
+        assert_eq!(s.lyrics.falloff_blur, 1.0);
     }
 
     #[test]

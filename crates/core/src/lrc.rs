@@ -138,7 +138,7 @@ pub fn parse_lrc(input: &str) -> Result<ParsedLrc, LrcError> {
             } else if t.starts_with('[') && t.ends_with(']') && t.contains(':') {
                 // metadata tag such as [ti:..], [ar:..]
             } else if !t.is_empty() {
-                plain.push(LyricLine { start_ms: None, end_ms: None, text: t.to_string(), words: vec![] });
+                plain.push(LyricLine::new(None, None, t.to_string(), vec![]));
             }
             continue;
         }
@@ -151,7 +151,9 @@ pub fn parse_lrc(input: &str) -> Result<ParsedLrc, LrcError> {
                 }
                 None => (text.trim().to_string(), vec![]),
             };
-            synced.push(LyricLine { start_ms: Some(t), end_ms: None, text: line_text, words });
+            let mut line = LyricLine::new(Some(t), None, line_text, words);
+            crate::ttml::split_background(&mut line);
+            synced.push(line);
         }
     }
 
@@ -184,7 +186,7 @@ pub fn parse_lrc(input: &str) -> Result<ParsedLrc, LrcError> {
 pub fn plain_lines(text: &str) -> Vec<LyricLine> {
     text.lines()
         .map(|l| l.trim_end())
-        .map(|l| LyricLine { start_ms: None, end_ms: None, text: l.to_string(), words: vec![] })
+        .map(|l| LyricLine::new(None, None, l.to_string(), vec![]))
         .collect()
 }
 

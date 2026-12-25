@@ -8,6 +8,7 @@ description = "Provider-independent lyrics model, LRC parsing, matching, sync an
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+quick-xml = "0.37"
 async-trait = "0.1"
 tokio = { version = "1", features = ["time", "sync"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }

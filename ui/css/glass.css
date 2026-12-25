@@ -340,3 +340,31 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .float .bar > i { background: var(--tl); }
 .float .bar > i::after { content: ""; position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .45); opacity: 0; transform: scale(.4); transition: opacity .15s, transform .15s; pointer-events: none; }
 .float .bar:hover > i::after, .float .bar:active > i::after { opacity: 1; transform: scale(1); }
+
+/* ---- lyric behaviour settings (Lyrics → Lyrics behaviour) ---- */
+/* Distance falloff: --d is set per line by the script (0 for the current line, up to 2.4 for far lines). */
+:root[data-fall="1"] .lv-line:not(.active) { filter: blur(calc(var(--dblur) + var(--fstep, 1px) * var(--d, 0))); }
+:root[data-fall="1"] .lv-line.near { filter: blur(calc(var(--dblur) * .5 + var(--fstep, 1px) * var(--d, 0))); }
+:root[data-fall="1"] .lv-line:not(.active):not(.near) { opacity: calc(var(--dim) * (1 - .12 * var(--d, 0))); }
+:root[data-rblur="1"] .lv-line:not(.active) { filter: none !important; }
+/* Reduce motion: lines do not glide, lift or scale; highlighting still follows the song. */
+:root[data-rmotion="1"] .lv-inner { transition: none !important; }
+:root[data-rmotion="1"] .lv-line, :root[data-rmotion="1"] .lv-line.active, :root[data-rmotion="1"] .lv-word { transform: none !important; }
+/* Click a line to seek */
+:root[data-cseek="1"] .lv-inner:not(.plain) .lv-line { cursor: pointer; }
+:root[data-cseek="1"] .lv-inner:not(.plain) .lv-line:not(.active):hover { opacity: calc(var(--dim) + .35); }
+/* Duets: the second singer sits on the other side */
+.lv-line.end { text-align: right; transform-origin: right center; }
+.mode-compact .lv-line.end { text-align: inherit; }
+/* Backing vocals */
+.lv-bg { display: block; font-size: .62em; font-weight: 500; line-height: 1.25; margin-top: .1em; opacity: .78; -webkit-text-fill-color: color-mix(in srgb, var(--active) 80%, transparent); }
+.mode-compact .lv-bg { display: none; }
+/* Instrumental gap */
+.lv-gap { display: flex; gap: .3em; justify-content: center; padding-top: .35em; padding-bottom: .35em; }
+.lv-line.end.lv-gap { justify-content: flex-end; }
+.lv-gap i { width: .42em; height: .42em; border-radius: 50%; background: var(--text); opacity: .5; }
+.lv-gap.active i { animation: lv-dot 1.4s ease-in-out infinite; background: var(--active); }
+.lv-gap.active i:nth-child(2) { animation-delay: .2s; }
+.lv-gap.active i:nth-child(3) { animation-delay: .4s; }
+:root[data-rmotion="1"] .lv-gap.active i { animation: none; opacity: 1; }
+@keyframes lv-dot { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }

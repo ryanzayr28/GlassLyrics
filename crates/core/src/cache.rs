@@ -43,13 +43,36 @@ pub fn key(q: &TrackQuery) -> String {
     format!("{}|{}|{}", norm(&q.title), norm(&q.artist), bucket)
 }
 
+/// Key for per-song settings: title + artist only (the offset belongs to the recording you hear, not a provider's copy).
+pub fn song_key(title: &str, artist: &str) -> String {
+    format!("{}|{}", norm(title), norm(artist))
+}
+
+pub const MAX_OFFSET_MS: i64 = 30_000;
+
 impl Cache {
+    /// Per-song lyrics timing offset in ms (positive = lyrics later). 0 when none is stored.
+    pub fn offset_get(&self, title: &str, artist: &str) -> i64 {
+        let Ok(conn) = self.conn.lock() else { return 0 };
+        conn.query_row("SELECT ms FROM offsets WHERE key=?1", params![song_key(title, artist)], |r| r.get::<_, i64>(0)).optional().ok().flatten().unwrap_or(0)
+    }
+
+    pub fn offset_set(&self, title: &str, artist: &str, ms: i64) -> i64 {
+        let ms = ms.clamp(-MAX_OFFSET_MS, MAX_OFFSET_MS);
+        if let Ok(conn) = self.conn.lock() {
+            let k = song_key(title, artist);
+            let _ = if ms == 0 { conn.execute("DELETE FROM offsets WHERE key=?1", params![k]) } else { conn.execute("INSERT OR REPLACE INTO offsets (key, ms) VALUES (?1,?2)", params![k, ms]) };
+        }
+        ms
+    }
+
     fn init(conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
              CREATE TABLE IF NOT EXISTS lyrics (
                 key TEXT PRIMARY KEY, json TEXT, miss INTEGER NOT NULL,
-                expires INTEGER NOT NULL, created INTEGER NOT NULL);",
+                expires INTEGER NOT NULL, created INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS offsets (key TEXT PRIMARY KEY, ms INTEGER NOT NULL);",
         )?;
         Ok(Self { conn: Mutex::new(conn) })
     }
@@ -145,7 +168,7 @@ mod tests {
             language: None,
             sync: SyncKind::Line,
             instrumental: false,
-            lines: vec![LyricLine { start_ms: Some(1), end_ms: None, text: "x".into(), words: vec![] }],
+            lines: vec![LyricLine::new(Some(1), None, "x".into(), vec![])],
             credit: None,
         }
     }
@@ -162,6 +185,17 @@ mod tests {
         assert_eq!((s.hits, s.misses), (1, 1));
         c.clear();
         assert_eq!(c.get(&q("Song")), None);
+    }
+
+    #[test]
+    fn offsets_roundtrip_and_clamp() {
+        let c = Cache::open_memory().unwrap();
+        assert_eq!(c.offset_get("Song!", "Art"), 0);
+        assert_eq!(c.offset_set("Song!", "Art", 250), 250);
+        assert_eq!(c.offset_get("song", "ART"), 250);
+        assert_eq!(c.offset_set("song", "art", 999_999), MAX_OFFSET_MS);
+        c.offset_set("song", "art", 0);
+        assert_eq!(c.offset_get("song", "art"), 0);
     }
 
     #[test]

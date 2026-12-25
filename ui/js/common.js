@@ -91,7 +91,28 @@ export function mainLook(s) {
 
 /** Push settings into CSS custom properties (clamped again server-side).
  *  kind 'main' = the main menu window, otherwise the floating player (`mode` = its current window mode). */
+/** Lyrics behaviour settings (separate from the look). Read by LyricsView; `domKey` changes when a rebuild is needed. */
+export const lyricsCfg = { word_by_word: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, distance_falloff: true, falloff_blur: 1, reduce_motion: false, reduce_blur: false, offsetMs: 0, domKey: '' };
+export function applyLyricsSettings(s) {
+  Object.assign(lyricsCfg, (s && s.lyrics) || {});
+  lyricsCfg.domKey = [lyricsCfg.word_by_word, lyricsCfg.background_vocals, lyricsCfg.duet_alignment, lyricsCfg.instrumental_dots].join();
+  const r = document.documentElement;
+  r.dataset.rmotion = lyricsCfg.reduce_motion ? '1' : '0';
+  r.dataset.rblur = lyricsCfg.reduce_blur ? '1' : '0';
+  r.dataset.cseek = lyricsCfg.click_to_seek ? '1' : '0';
+  r.dataset.fall = lyricsCfg.distance_falloff ? '1' : '0';
+  r.style.setProperty('--fstep', `${lyricsCfg.falloff_blur}px`);
+}
+
+// Per-song timing offset: one listener for the whole page; drivers re-tick when it changes.
+const refreshOffset = () => invoke('lyrics_offset_get').then((ms) => { setOffset(Number(ms) || 0); }).catch(() => {});
+export function setOffset(ms) { if (lyricsCfg.offsetMs === ms) return; lyricsCfg.offsetMs = ms; window.dispatchEvent(new Event('lyrics-offset')); }
+listen('lyrics-offset', (ms) => setOffset(Number(ms) || 0));
+listen('lyrics-update', (u) => { if (u && u.status === 'found') refreshOffset(); else setOffset(0); });
+listen('track-changed', () => setOffset(0));
+
 export function applyAppearance(s, kind = 'float', palette) {
+  applyLyricsSettings(s);
   if (kind === 'main') return paintLook(document.documentElement, mainLook(s));
   const look = floatLook(s, s.window.mode, palette);
   paintLook(document.documentElement, look);
@@ -137,10 +158,11 @@ export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
   const run = () => {
     timer = 0;
     if (!alive || document.hidden) return;
-    const pos = clock.now();
+    const raw = clock.now();
+    const pos = raw - lyricsCfg.offsetMs; // lyrics timing for this song
     view.playing = clock.playing;
     view.tick(pos);
-    if (extra) extra(pos);
+    if (extra) extra(raw);
     if (!clock.playing) return;
     let wait = view.needsFrames() && view.sync.starts.length ? 33 : Math.min(1000, view.msToNext(pos) + 5);
     const cap = typeof extraMs === 'function' ? extraMs() : extraMs;
@@ -154,8 +176,9 @@ export function createDriver(view, clock, { extra = null, extraMs = 0 } = {}) {
   const kick = () => { if (!alive) return; if (timer) clearTimeout(timer); timer = 0; run(); };
   const stop = () => { if (timer) clearTimeout(timer); timer = 0; };
   /** Permanently stop: no timer and no document listener is left behind. Call when the page/view is discarded. */
-  const destroy = () => { alive = false; stop(); document.removeEventListener('visibilitychange', onVisible); };
+  const destroy = () => { alive = false; stop(); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('lyrics-offset', kick); };
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('lyrics-offset', kick);
   return { kick, stop, destroy };
 }
 

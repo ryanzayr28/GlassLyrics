@@ -29,10 +29,19 @@ pub fn is_audio(path: &Path) -> bool {
 
 /// `song.flac` -> `song.lrc` next to it (case-insensitive extension).
 pub fn sidecar_lrc(audio: &Path) -> Option<PathBuf> {
+    sidecar(audio, "lrc")
+}
+
+/// `song.flac` -> `song.ttml` (word/syllable-timed lyrics) next to it.
+pub fn sidecar_ttml(audio: &Path) -> Option<PathBuf> {
+    sidecar(audio, "ttml")
+}
+
+fn sidecar(audio: &Path, ext: &str) -> Option<PathBuf> {
     let dir = audio.parent()?;
     let stem = audio.file_stem()?.to_string_lossy().to_lowercase();
     fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| {
-        p.extension().map(|e| e.eq_ignore_ascii_case("lrc")).unwrap_or(false)
+        p.extension().map(|e| e.eq_ignore_ascii_case(ext)).unwrap_or(false)
             && p.file_stem().map(|s| s.to_string_lossy().to_lowercase() == stem).unwrap_or(false)
     })
 }
@@ -55,7 +64,7 @@ pub fn read_track(path: &Path) -> Result<TrackInfo, String> {
         return Err("unsupported file type".into());
     }
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let has_lrc = sidecar_lrc(path).is_some();
+    let has_lrc = sidecar_lrc(path).is_some() || sidecar_ttml(path).is_some();
     let path_s = path.to_string_lossy().into_owned();
 
     // Unreadable tags must not make the track unplayable: fall back to the file name.
@@ -169,5 +178,7 @@ mod tests {
         let ok = d.path().join("ok.lrc");
         fs::write(&ok, "[00:01.00]x").unwrap();
         assert_eq!(read_lrc_file(&ok).unwrap(), "[00:01.00]x");
+        fs::write(d.path().join("a.TTML"), "<tt/>").unwrap();
+        assert!(sidecar_ttml(&d.path().join("a.mp3")).is_some());
     }
 }

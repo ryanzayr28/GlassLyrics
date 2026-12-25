@@ -114,6 +114,7 @@ pub fn control(c: Control) -> windows::core::Result<()> {
         Control::TogglePlay => session.TryTogglePlayPauseAsync()?,
         Control::Next => session.TrySkipNextAsync()?,
         Control::Previous => session.TrySkipPreviousAsync()?,
+        Control::Seek(ms) => session.TryChangePlaybackPositionAsync((ms as i64).saturating_mul(TICKS_PER_MS))?,
     };
     let _ = op.join()?;
     Ok(())

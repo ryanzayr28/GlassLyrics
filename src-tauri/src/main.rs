@@ -131,6 +131,8 @@ fn main() {
             commands::player_next,
             commands::player_prev,
             commands::player_seek,
+            commands::lyrics_offset_get,
+            commands::lyrics_offset_set,
             commands::player_volume,
             commands::player_state,
             commands::get_current_track,

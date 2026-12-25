@@ -6,10 +6,13 @@ A lightweight Windows desktop lyrics player with a Liquid Glass interface, built
 
 Transport icons are from [Lucide](https://lucide.dev) (ISC licence), embedded as inline SVG.
 
+The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, instrumental gaps, distance falloff, click-a-line-to-seek, per-song offset) is modelled on how [Brio](https://github.com/Dodzminic/Brio) (a fork of BitChord, GPL-3.0) presents lyrics. It is an independent reimplementation of those behaviours in Rust/JavaScript; no Brio code is included. Brio's lyric *providers* are not ported (see below).
+
 ## Features
 
 - Local playback of MP3, FLAC, WAV, M4A and OGG with embedded tags and artwork
-- Lyrics from **LRCLIB** (official API), your own `.lrc` files (same name next to the song) and manual `.lrc` import
+- Lyrics from **LRCLIB** (official API), your own `.lrc` / `.ttml` files (same name next to the song) and manual import. `.ttml` and enhanced `.lrc` give **word-by-word** highlighting, duet sides and backing vocals.
+- **Lyrics behaviour** settings (Lyrics page): word-by-word, click a line to jump there, backing vocals, duet alignment, instrumental dots, distance blur/fade, reduce motion/blur, and a **per-song timing offset**
 - **Follow another app** (Spotify desktop, YouTube Music in a browser, other players): shows synced lyrics for whatever Windows reports as playing. Play/pause/next/previous are forwarded to that app. No Spotify API or login is used; only the title, artist, album, position and length that Windows publishes are read.
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
@@ -30,6 +33,8 @@ Transport icons are from [Lucide](https://lucide.dev) (ISC licence), embedded as
 | YouLyPlus / LyricsPlus | Not integrated | Word-level sync exists, but the public instances are built on scraped commercial sources and no usage permission was found. YouLyPlus itself is a browser extension. A self-hosted LyricsPlus (Apache-2.0) opt-in is planned. |
 | Genius | Not integrated | The official API returns metadata and a link, not lyric text. Metadata-only support is planned. |
 | Oldie Lyrics, Lyrics Mania, Lyrics Freak, Song Lyrics, Lyrics Mode, Lyrics.com, RC Lyrics Band, Lyricsify | Not integrated | No documented public API or third-party permission found (research date: 2026-12-18). Using them would mean scraping, which GlassLyrics does not do. "Not found" here means nothing was found, not that the site forbids use. |
+
+**Brio's providers (lrc.red, BiniLyrics, BetterLyrics, LyricsPlus mirrors, Unison, YouTube captions, Megalobiz, KuGou, Deezer, NetEase, QQ Music, Genius, SimpMusic and others) are deliberately not ported.** They rely on undocumented or private endpoints, scraping, or mirrors of licensed lyrics (Apple Music, Musixmatch, NetEase/QQ catalogues), which conflicts with this project's rule of no scraping and no unauthorised lyric sources. SimpMusic has a documented REST API but is keyed by YouTube video id (which Windows media controls do not provide), its response format is undocumented and no usage terms were found, so it was not added untested. Word-by-word lyrics therefore come from your own `.ttml`/enhanced `.lrc` files.
 
 The Providers page shows a provider as **Connected** only after a real request to it has succeeded.
 
@@ -116,6 +121,7 @@ Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is in
 - [ ] Switch modes: each mode comes back at the size you last gave it
 - [ ] Appearance: floating player and main menu change independently; per-mode text sizes; gradients; AMOLED/light main menu
 - [ ] Change appearance settings, update to the next release, and confirm they are still set
+- [ ] Lyrics: click a line in the floating player to jump to it (built-in player); following Spotify, check whether Spotify obeys the jump request; put a `.ttml` next to a song and check word-by-word, backing vocals, duet side and instrumental dots; per-song offset buttons on the Lyrics page
 - [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
 - [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
 

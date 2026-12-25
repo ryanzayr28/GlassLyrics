@@ -141,11 +141,28 @@ pub async fn player_prev(app: AppHandle, st: State<'_, AppState>) -> Res<()> {
 #[tauri::command]
 pub fn player_seek(app: AppHandle, st: State<AppState>, ms: u64) -> Res<()> {
     if playback::is_system_source(&app) {
-        return Err("Seeking is not available when following another app. Seek in that app instead.".into());
+        // Best effort through Windows media controls; the other app decides whether it honours the request.
+        st.sys.control(glasslyrics_sysmedia::Control::Seek(ms));
+        return Ok(());
     }
     st.audio.seek_ms(ms)?;
     playback::emit_player_state(&app);
     Ok(())
+}
+
+/// Per-song lyrics timing offset (ms, positive = lyrics later) for the track that is playing.
+#[tauri::command]
+pub fn lyrics_offset_get(st: State<AppState>) -> i64 {
+    let Some(t) = st.track.lock().unwrap().clone() else { return 0 };
+    st.cache.offset_get(&t.title, &t.artist)
+}
+
+#[tauri::command]
+pub fn lyrics_offset_set(app: AppHandle, st: State<AppState>, ms: i64) -> i64 {
+    let Some(t) = st.track.lock().unwrap().clone() else { return 0 };
+    let v = st.cache.offset_set(&t.title, &t.artist, ms);
+    let _ = app.emit("lyrics-offset", v); // every window re-times its lyrics
+    v
 }
 
 #[tauri::command]
@@ -231,11 +248,12 @@ pub fn lyrics_select(app: AppHandle, lyrics: Lyrics) {
 pub async fn lyrics_import(app: AppHandle, st: State<'_, AppState>, path: String) -> Res<()> {
     let track = st.track.lock().unwrap().clone().ok_or("Open a track first.")?;
     let p = PathBuf::from(&path);
-    if !p.extension().map(|e| e.eq_ignore_ascii_case("lrc")).unwrap_or(false) {
-        return Err("Only .lrc files can be imported.".into());
+    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if ext != "lrc" && ext != "ttml" {
+        return Err("Only .lrc and .ttml files can be imported.".into());
     }
     let text = library::read_lrc_file(&p)?;
-    let l = lyr::lyrics_from_lrc(&text, &track, "lrc-import", Some(path))?;
+    let l = if ext == "ttml" { lyr::lyrics_from_ttml(&text, &track, Some(path))? } else { lyr::lyrics_from_lrc(&text, &track, "lrc-import", Some(path))? };
     lyr::apply_choice(&app, l);
     Ok(())
 }

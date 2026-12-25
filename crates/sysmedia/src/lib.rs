@@ -117,6 +117,8 @@ pub enum Control {
     TogglePlay,
     Next,
     Previous,
+    /// Ask the other app to jump to this position (best effort: the app may refuse).
+    Seek(u64),
 }
 
 enum Msg {

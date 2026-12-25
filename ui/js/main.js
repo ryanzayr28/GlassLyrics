@@ -1,4 +1,4 @@
-import { invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, floatLook, paintLook, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
+import { lyricsCfg, invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyAppearance, floatLook, paintLook, PlayerClock, startClockSync, createDriver, AUDIO_EXT } from './common.js';
 import { LyricsView, fitSingleLine } from './lyricsview.js';
 import { paletteOf } from './topo.js';
 import { setIcon } from './icons.js';
@@ -22,6 +22,7 @@ function change(mutator) {
   applyAppearance(settings, 'main');
   if (settings.appearance.lyric_style !== before && pageCtl && pageCtl.restyle) pageCtl.restyle();
   if (pageCtl && pageCtl.look) pageCtl.look();
+  window.dispatchEvent(new Event('lyrics-offset')); // wakes idle lyric drivers so behaviour changes show at once
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { try { settings = await invoke('save_settings', { settings }); } catch (e) { toast(String(e)); } }, 250);
 }
@@ -141,6 +142,7 @@ function pageHome() {
 }
 
 function pageLyrics() {
+  const L = (k, label, hint) => toggle(label, hint, () => settings.lyrics[k], (v) => change((s) => { s.lyrics[k] = v; }));
   const status = el('div', { class: 'muted' });
   const list = el('div');
   const info = el('div', { class: 'muted' });
@@ -165,12 +167,42 @@ function pageLyrics() {
   paint();
   const search = async () => { try { status.textContent = 'Searching…'; await invoke('lyrics_search', { title: title.value, artist: artist.value }); } catch (e) { status.textContent = String(e); } };
   const importLrc = async () => {
-    const p = await dialog.open({ multiple: false, filters: [{ name: 'LRC lyrics', extensions: ['lrc'] }] });
+    const p = await dialog.open({ multiple: false, filters: [{ name: 'LRC / TTML lyrics', extensions: ['lrc', 'ttml'] }] });
     if (p) try { await invoke('lyrics_import', { path: p }); } catch (e) { toast(String(e)); }
   };
   return [el('h1', { text: 'Lyrics' }),
-    card('Manual search', el('div', { class: 'row' }, title, artist, el('button', { class: 'btn primary', text: 'Search', onclick: search }), el('button', { class: 'btn', text: 'Import LRC…', onclick: importLrc })), status, list),
-    card('Current lyrics', info)];
+    card('Manual search', el('div', { class: 'row' }, title, artist, el('button', { class: 'btn primary', text: 'Search', onclick: search }), el('button', { class: 'btn', text: 'Import file…', onclick: importLrc })), status, list),
+    card('Current lyrics', info),
+    card('Lyrics behaviour',
+      el('div', { class: 'muted', text: 'How lyrics behave. The look (style, colours, glow) is under Appearance.' }),
+      L('word_by_word', 'Word-by-word highlighting', 'When the lyrics carry word timing (.ttml or enhanced .lrc). Word lift and Plain sweep use it.'),
+      L('click_to_seek', 'Click a line to jump there', 'Not available while click-through is on in the floating player. When following another app, Windows decides whether that app obeys.'),
+      L('background_vocals', 'Backing vocals', 'Show "(ooh)" parts small under their line.'),
+      L('duet_alignment', 'Duet alignment', 'Second singer on the other side, when the lyrics file says who sings.'),
+      L('instrumental_dots', 'Instrumental dots', 'Three dots during gaps of 4 seconds or more.'),
+      L('distance_falloff', 'Distance falloff', 'Lines further from the current one get blurrier and fainter.'),
+      slider('Falloff blur per step', 0, 4, 0.25, () => settings.lyrics.falloff_blur, (v) => change((s) => { s.lyrics.falloff_blur = v; }), ' px'),
+      L('reduce_motion', 'Reduce motion', 'No gliding, lifting or scaling; the highlight still follows the song.'),
+      L('reduce_blur', 'Reduce blur', 'Never blur inactive lines (lighter on weak graphics cards).')),
+    timingCard()];
+}
+
+/** Per-song timing: shifts this song's lyrics earlier/later; remembered by title + artist. */
+function timingCard() {
+  const out = el('b', { text: '0 ms' });
+  const show = () => { out.textContent = `${lyricsCfg.offsetMs > 0 ? '+' : ''}${lyricsCfg.offsetMs} ms`; };
+  const set = (ms) => invoke('lyrics_offset_set', { ms }).catch((e) => toast(String(e)));
+  const bump = (d) => () => set(lyricsCfg.offsetMs + d);
+  show();
+  window.addEventListener('lyrics-offset', show);
+  const stop = new MutationObserver(() => { if (!out.isConnected) { window.removeEventListener('lyrics-offset', show); stop.disconnect(); } });
+  stop.observe(document.body, { childList: true, subtree: true });
+  return card('This song’s timing',
+    el('div', { class: 'muted', text: 'If the lyrics come too early or too late, shift them. Remembered for this song only. Positive = lyrics later.' }),
+    el('div', { class: 'row' }, el('div', { class: 'grow' }, 'Offset ', out),
+      el('button', { class: 'btn', text: '−500', onclick: bump(-500) }), el('button', { class: 'btn', text: '−100', onclick: bump(-100) }),
+      el('button', { class: 'btn', text: '+100', onclick: bump(100) }), el('button', { class: 'btn', text: '+500', onclick: bump(500) }),
+      el('button', { class: 'btn', text: 'Reset', onclick: () => set(0) })));
 }
 
 /** API-key box for providers that need the user's own key. The key goes to the Windows Credential Manager through the
@@ -228,7 +260,7 @@ function demoLyrics() {
 function floatPreview(mode, onLook) {
   const [w, h, k] = PV[mode];
   const lv = el('div', { class: 'lv' });
-  const view = new LyricsView(lv, mode === 'compact' ? 'single' : 'list');
+  const view = new LyricsView(lv, mode === 'compact' ? 'single' : 'list', { preview: true });
   view.setUpdate(demoLyrics());
   view.onLine = () => fitSingleLine(view);
   const t0 = performance.now();
