@@ -327,6 +327,18 @@ pub fn cache_clear(st: State<AppState>) {
     st.cache.clear();
 }
 
+/// Full screen for the floating player (vinyl mode). Returns whether it is full screen now.
+#[tauri::command]
+pub fn float_fullscreen(app: AppHandle, on: Option<bool>) -> bool {
+    let Some(w) = app.get_webview_window("float") else { return false };
+    let now = w.is_fullscreen().unwrap_or(false);
+    let want = on.unwrap_or(!now);
+    if want != now {
+        let _ = w.set_fullscreen(want);
+    }
+    want
+}
+
 #[tauri::command]
 pub fn window_action(app: AppHandle, action: String) {
     match action.as_str() {

@@ -131,6 +131,7 @@ fn main() {
             commands::player_next,
             commands::player_prev,
             commands::player_seek,
+            commands::float_fullscreen,
             commands::lyrics_offset_get,
             commands::lyrics_offset_set,
             commands::player_volume,

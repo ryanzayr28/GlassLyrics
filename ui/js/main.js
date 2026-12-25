@@ -333,7 +333,7 @@ function mainAppearance() {
 
 function playerAppearance() {
   const a = settings.appearance;
-  if (!ppMode) ppMode = settings.window.mode;
+  if (!ppMode) ppMode = MODE_LABEL[settings.window.mode] ? settings.window.mode : 'lyrics'; // vinyl has no text-style preview
   const mode = ppMode;
   const pv = floatPreview(mode);
   pageCtl = { look: pv.look, restyle: pv.restyle, dispose: pv.dispose };
@@ -395,7 +395,7 @@ function pageWindow() {
   return [el('h1', { text: 'Window' }),
     card('Floating player',
       el('div', { class: 'row' }, el('div', { class: 'grow', text: 'Show floating player' }), el('button', { class: 'btn primary', text: 'Show / hide', onclick: () => invoke('window_action', { action: 'toggle-float' }) })),
-      select('Mode', [['compact', 'Compact'], ['lyrics', 'Lyrics'], ['full', 'Full player']], W('mode'), Sw('mode')),
+      select('Mode', [['compact', 'Compact'], ['lyrics', 'Lyrics'], ['full', 'Full player'], ['vinyl', 'Vinyl (turntable)']], W('mode'), Sw('mode')),
       toggle('Always on top', null, W('always_on_top'), Sw('always_on_top')),
       toggle('Click-through', 'Mouse clicks pass through the player. Turn it off again from the tray menu.', W('click_through'), Sw('click_through')),
       slider('Window opacity', 0.2, 1, 0.01, W('opacity'), Sw('opacity')),

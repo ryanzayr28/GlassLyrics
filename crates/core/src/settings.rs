@@ -167,7 +167,7 @@ pub struct WindowSettings {
     pub y: Option<i32>,
     pub width: u32,
     pub height: u32,
-    pub mode: String,     // "compact" | "lyrics" | "full"
+    pub mode: String,     // "compact" | "lyrics" | "full" | "vinyl"
     pub backdrop: String, // "css" | "acrylic" | "mica"
     pub visible: bool,
     /// Last size (logical px) the player had in each mode; `None` = use the mode's default size.
@@ -182,6 +182,7 @@ pub struct ModePositions {
     pub compact: Option<(i32, i32)>,
     pub lyrics: Option<(i32, i32)>,
     pub full: Option<(i32, i32)>,
+    pub vinyl: Option<(i32, i32)>,
 }
 
 impl ModePositions {
@@ -189,6 +190,7 @@ impl ModePositions {
         match mode {
             "compact" => self.compact,
             "full" => self.full,
+            "vinyl" => self.vinyl,
             _ => self.lyrics,
         }
     }
@@ -196,6 +198,7 @@ impl ModePositions {
         match mode {
             "compact" => self.compact = Some(pos),
             "full" => self.full = Some(pos),
+            "vinyl" => self.vinyl = Some(pos),
             _ => self.lyrics = Some(pos),
         }
     }
@@ -207,6 +210,7 @@ pub struct ModeSizes {
     pub compact: Option<(u32, u32)>,
     pub lyrics: Option<(u32, u32)>,
     pub full: Option<(u32, u32)>,
+    pub vinyl: Option<(u32, u32)>,
 }
 
 impl ModeSizes {
@@ -214,6 +218,7 @@ impl ModeSizes {
         match mode {
             "compact" => self.compact,
             "full" => self.full,
+            "vinyl" => self.vinyl,
             _ => self.lyrics,
         }
     }
@@ -221,6 +226,7 @@ impl ModeSizes {
         match mode {
             "compact" => self.compact = Some(size),
             "full" => self.full = Some(size),
+            "vinyl" => self.vinyl = Some(size),
             _ => self.lyrics = Some(size),
         }
     }
@@ -388,10 +394,11 @@ impl Settings {
         fix(&mut w.sizes.compact);
         fix(&mut w.sizes.lyrics);
         fix(&mut w.sizes.full);
+        fix(&mut w.sizes.vinyl);
         w.opacity = clamp(w.opacity, 0.2, 1.0, 1.0);
         w.width = w.width.clamp(240, 4000);
         w.height = w.height.clamp(120, 3000);
-        w.mode = one_of(&w.mode, &["compact", "lyrics", "full"], "lyrics");
+        w.mode = one_of(&w.mode, &["compact", "lyrics", "full", "vinyl"], "lyrics");
         w.backdrop = one_of(&w.backdrop, &["css", "acrylic", "mica"], "css");
 
         self.general.source = one_of(&self.general.source, &["local", "system"], "local");
@@ -542,6 +549,18 @@ mod tests {
         fs::write(&p, "{not json").unwrap();
         assert_eq!(Settings::load(&p), Settings::default());
         assert!(dir.path().join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn vinyl_mode_is_valid_and_remembers_size() {
+        let mut s: Settings = serde_json::from_str(r#"{"window":{"mode":"vinyl"}}"#).unwrap();
+        s.window.sizes.set("vinyl", (1, 99999));
+        s.window.positions.set("vinyl", (5, 6));
+        s.sanitize();
+        assert_eq!(s.window.mode, "vinyl");
+        assert_eq!(s.window.sizes.get("vinyl"), Some((240, 3000)));
+        assert_eq!(s.window.positions.get("vinyl"), Some((5, 6)));
+        assert_eq!(s.window.sizes.get("lyrics"), None);
     }
 
     #[test]

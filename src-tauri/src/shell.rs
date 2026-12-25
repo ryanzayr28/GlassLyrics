@@ -57,6 +57,7 @@ pub fn mode_size(mode: &str) -> (u32, u32) {
     match mode {
         "compact" => (420, 120),
         "full" => (520, 580),
+        "vinyl" => (980, 600),
         _ => (460, 260),
     }
 }
@@ -276,7 +277,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         // Geometry is kept in memory only; it is written to disk when the window is hidden or the app exits.
         ("float", WindowEvent::Moved(p)) => {
-            if window.is_visible().unwrap_or(false) {
+            // Full screen is temporary: it must not become the remembered position or size.
+            if window.is_visible().unwrap_or(false) && !window.is_fullscreen().unwrap_or(false) {
                 let st = app.state::<AppState>();
                 let mut s = st.settings.lock().unwrap();
                 s.window.x = Some(p.x);
@@ -289,7 +291,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             }
         }
         ("float", WindowEvent::Resized(sz)) => {
-            if window.is_visible().unwrap_or(false) && sz.width > 0 {
+            if window.is_visible().unwrap_or(false) && sz.width > 0 && !window.is_fullscreen().unwrap_or(false) {
                 let st = app.state::<AppState>();
                 let mut s = st.settings.lock().unwrap();
                 s.window.width = sz.width;
@@ -314,6 +316,10 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
         CT_STATE.store(0, Ordering::Relaxed);
         let _ = f.set_ignore_cursor_events(new.window.click_through);
         if prev.window.mode != new.window.mode {
+            // Leaving the vinyl mode also leaves full screen.
+            if f.is_fullscreen().unwrap_or(false) {
+                let _ = f.set_fullscreen(false);
+            }
             // The size this mode had last time (or its default), scaled to this monitor.
             let (w, h) = new.window.sizes.get(&new.window.mode).unwrap_or_else(|| mode_size(&new.window.mode));
             let scale = f.scale_factor().unwrap_or(1.0);
