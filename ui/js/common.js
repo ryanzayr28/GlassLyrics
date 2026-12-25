@@ -132,7 +132,24 @@ export class PlayerClock {
  */
 export function startClockSync(clock, onChange) {
   let timer = null;
-  const apply = (s) => { clock.set(s); onChange(); reschedule(); };
+  // After a click-seek the clock jumps at once. Player states that still show the old position (another app answers
+  // up to a second or two late) are ignored until one agrees with the target or the guard expires.
+  let guard = null;
+  const apply = (s) => {
+    if (guard) {
+      const now = performance.now();
+      const expect = guard.ms + (s.playing ? now - guard.t : 0);
+      if (now > guard.until || Math.abs(s.position_ms - expect) < 1500) guard = null;
+      else return;
+    }
+    clock.set(s); onChange(); reschedule();
+  };
+  window.addEventListener('lyrics-seek', (e) => {
+    const ms = e.detail;
+    clock.pos = ms; clock.t = performance.now();
+    guard = { ms, t: clock.t, until: clock.t + 3000 };
+    onChange(); reschedule();
+  });
   const poll = async () => { try { apply(await invoke('player_state')); } catch { /* backend busy */ } };
   function reschedule() {
     const want = clock.playing && !document.hidden;

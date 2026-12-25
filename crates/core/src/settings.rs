@@ -240,6 +240,8 @@ pub struct General {
     pub launch_minimized: bool,
     pub shortcut_toggle: String,
     pub shortcut_play_pause: String,
+    /// Cycles the floating player through compact / lyrics / full.
+    pub shortcut_cycle_mode: String,
     /// "local" (own player) or "system" (follow the Windows now-playing session, e.g. Spotify).
     pub source: String,
     /// Look for a new version a few seconds after start (you still choose when to install).
@@ -248,7 +250,7 @@ pub struct General {
 
 impl Default for General {
     fn default() -> Self {
-        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into(), source: "local".into(), check_updates: true }
+        Self { start_with_windows: false, minimize_to_tray: true, launch_minimized: false, shortcut_toggle: "Ctrl+Alt+L".into(), shortcut_play_pause: "Ctrl+Alt+P".into(), shortcut_cycle_mode: "Ctrl+Alt+M".into(), source: "local".into(), check_updates: true }
     }
 }
 

@@ -158,7 +158,9 @@ export class LyricsView {
   seekTo(ln) {
     if (!lyricsCfg.click_to_seek || this.layout === 'single' || ln.start_ms == null) return;
     this.setManual(false);
-    invoke('player_seek', { ms: Math.max(0, Math.round(ln.start_ms + lyricsCfg.offsetMs)) }).catch(() => {});
+    const ms = Math.max(0, Math.round(ln.start_ms + lyricsCfg.offsetMs));
+    window.dispatchEvent(new CustomEvent('lyrics-seek', { detail: ms })); // move the clock now; do not wait for the player
+    invoke('player_seek', { ms }).catch(() => {});
   }
 
   /** Call from an animation frame or on state change. Cheap when nothing changed. */

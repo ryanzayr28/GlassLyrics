@@ -450,7 +450,8 @@ function pageGeneral() {
     card('Music source', sourceRow(), el('div', { class: 'muted', text: SOURCE_HINT })),
     card('Keyboard shortcuts',
       textRow('Show / hide floating player', G('shortcut_toggle'), Sg('shortcut_toggle'), 'e.g. Ctrl+Alt+L'),
-      textRow('Play / pause', G('shortcut_play_pause'), Sg('shortcut_play_pause'), 'e.g. Ctrl+Alt+P')),
+      textRow('Play / pause', G('shortcut_play_pause'), Sg('shortcut_play_pause'), 'e.g. Ctrl+Alt+P'),
+      textRow('Switch window mode (compact → lyrics → full)', G('shortcut_cycle_mode'), Sg('shortcut_cycle_mode'), 'e.g. Ctrl+Alt+M')),
     card('Cache', cacheInfo, el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Clear lyrics cache', onclick: async () => { await invoke('cache_clear'); load(); } }))),
     updatesCard(),
     card('About', about, el('div', { class: 'muted', text: 'Lyrics from LRCLIB (lrclib.net). Local LRC files and your own imports always take priority.' }))];

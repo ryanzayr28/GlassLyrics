@@ -16,7 +16,7 @@ The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, ins
 - **Follow another app** (Spotify desktop, YouTube Music in a browser, other players): shows synced lyrics for whatever Windows reports as playing. Play/pause/next/previous are forwarded to that app. No Spotify API or login is used; only the title, artist, album, position and length that Windows publishes are read.
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
-- Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide shortcut
+- Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide and window-mode shortcuts (Ctrl+Alt+L, Ctrl+Alt+M)
 - Four lyric styles (Appearance → Lyric style): **Rise & glow**, **Shimmer sweep**, **Word lift**, **Plain sweep**. Word lift and Plain sweep use real word timing when a song has it and estimate it from the line otherwise.
 - Cover art is read from the audio file's tags, or from the other app when following Spotify/browsers, and feeds the artwork background.
 - Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes

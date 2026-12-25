@@ -158,11 +158,13 @@ async function init() {
 }
 
 $('to-live').onclick = () => view.resume();
-$('btn-mode').onclick = async () => {
+const cycleMode = async () => {
   const next = MODES[(MODES.indexOf(settings.window.mode) + 1) % MODES.length];
   settings.window.mode = next;
   await invoke('save_settings', { settings });
 };
+$('btn-mode').onclick = cycleMode;
+listen('cycle-mode', () => { if (settings) cycleMode(); }); // global shortcut
 $('btn-main').onclick = () => invoke('window_action', { action: 'show-main' });
 $('btn-hide').onclick = () => invoke('window_action', { action: 'hide-float' });
 $('play').onclick = () => invoke('player_toggle');

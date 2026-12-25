@@ -204,6 +204,16 @@ pub fn register_shortcuts(app: &AppHandle) {
             eprintln!("could not register play/pause shortcut: {e}");
         }
     }
+    if let Ok(sc) = g.shortcut_cycle_mode.parse::<Shortcut>() {
+        if let Err(e) = gs.on_shortcut(sc, |app, _s, ev| {
+            if ev.state() == ShortcutState::Pressed {
+                // The floating window owns the mode change (same path as its mode button).
+                let _ = app.emit_to("float", "cycle-mode", ());
+            }
+        }) {
+            eprintln!("could not register mode shortcut: {e}");
+        }
+    }
 }
 
 pub fn toggle_play(app: &AppHandle) {
@@ -340,7 +350,7 @@ pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
             eprintln!("autostart change failed: {e}");
         }
     }
-    if prev.general.shortcut_toggle != new.general.shortcut_toggle || prev.general.shortcut_play_pause != new.general.shortcut_play_pause {
+    if prev.general.shortcut_toggle != new.general.shortcut_toggle || prev.general.shortcut_play_pause != new.general.shortcut_play_pause || prev.general.shortcut_cycle_mode != new.general.shortcut_cycle_mode {
         register_shortcuts(app);
     }
 }
