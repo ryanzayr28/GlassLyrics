@@ -5,16 +5,16 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 const FALL = [0, 1, 1, 1.7, 2.4];
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
 
-/** Split a line into estimated word timings (used by "Word lift" when a song only has line timing). */
-function synthWords(line) {
-  const text = line.text || '';
-  let tokens = text.match(/\S+\s*/g) || [];
+/** Spread words over a time span in proportion to their length (ESTIMATED timing; real word timing is used when a source has it). */
+function spread(text, start, end) {
+  let tokens = (text || '').match(/\S+\s*/g) || [];
   if (tokens.length === 1 && CJK.test(text) && text.length > 1) tokens = [...text];
-  if (!tokens.length || line.start_ms == null || line.end_ms == null) return [];
-  const total = tokens.reduce((n, t) => n + t.trim().length || 1, 0);
-  // Leave a short tail so the last word finishes just before the next line starts.
-  const span = Math.max(200, (line.end_ms - line.start_ms) * 0.92);
-  let t = line.start_ms;
+  if (!tokens.length || start == null || end == null) return [];
+  const total = tokens.reduce((n, t) => n + (t.trim().length || 1), 0);
+  // Leave a short tail so the last word ends just before the next line, and do not stretch a line over a long instrumental
+  // break (singing is rarely slower than about 170 ms per character).
+  const span = Math.max(200, Math.min((end - start) * 0.92, total * 170 + 400));
+  let t = start;
   return tokens.map((tok) => {
     const d = (span * (tok.trim().length || 1)) / total;
     const w = { start_ms: Math.round(t), end_ms: Math.round(t + d), text: tok };
@@ -23,10 +23,24 @@ function synthWords(line) {
   });
 }
 
-/** Add estimated word timings to lines that lack them (only for the Word lift style). */
+/** Add ESTIMATED word timings to synced lines that lack them, and to backing vocals without timing. */
 function withEstimatedWords(lyrics) {
   if (!lyrics || !(lyrics.sync === 'line' || lyrics.sync === 'word')) return lyrics;
-  return { ...lyrics, lines: lyrics.lines.map((l) => (l.words && l.words.length) || l.start_ms == null ? l : { ...l, words: synthWords(l) }) };
+  return {
+    ...lyrics,
+    lines: lyrics.lines.map((l) => {
+      if (l.start_ms == null) return l;
+      const o = { ...l };
+      if (!(l.words && l.words.length)) o.words = spread(l.text, l.start_ms, l.end_ms);
+      if (l.background && !(l.background_words && l.background_words.length)) {
+        const ws = o.words.length ? o.words : [];
+        // Backing vocals are usually sung over the second half of the line.
+        const from = ws.length ? ws[Math.floor(ws.length / 2)].start_ms : l.start_ms;
+        o.background_words = spread(l.background, from, ws.length ? ws[ws.length - 1].end_ms + 400 : l.end_ms);
+      }
+      return o;
+    }),
+  };
 }
 
 /** Attribution shown with lyrics whose provider requires it ("Lyrics: Spicy Lyrics · Uploaded by …"). Built with
@@ -100,7 +114,7 @@ export class LyricsView {
     this.style = currentStyle();
     let lyrics = update && update.status === 'found' ? update.lyrics : null;
     this.cfgKey = lyricsCfg.domKey;
-    if (this.style === 'word_lift' && lyricsCfg.word_by_word) lyrics = withEstimatedWords(lyrics);
+    if (lyricsCfg.word_by_word && lyricsCfg.estimate_words && (this.style === 'word_lift' || this.style === 'plain_sweep')) lyrics = withEstimatedWords(lyrics);
     this.sync = new LyricSync(lyrics);
     this.shown = lyrics;
     this.active = -2;
@@ -142,7 +156,15 @@ export class LyricsView {
       } else {
         row.append(ln.text || '♪');
       }
-      if (lyricsCfg.background_vocals && ln.background) row.append(el('span', { class: 'lv-bg', text: ln.background }));
+      if (lyricsCfg.background_vocals && ln.background) {
+        const bg = el('span', { class: 'lv-bg' });
+        if (wantWords && ln.background_words && ln.background_words.length) {
+          bg.classList.add('has-words');
+          const exact = l.provider === 'local-ttml';
+          ln.background_words.forEach((w, i) => bg.append(el('span', { class: 'lv-bgw', text: w.text + (!exact && i < ln.background_words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
+        } else bg.textContent = ln.background;
+        row.append(bg);
+      }
       if (lyricsCfg.duet_alignment && ln.align === 'end') row.classList.add('end');
       if (this.sync.synced && !this.opts.preview) row.addEventListener('click', () => this.seekTo(ln));
       return row;
@@ -191,7 +213,7 @@ export class LyricsView {
     if (!row) return;
     // Line-level progress drives Shimmer sweep and the Plain sweep fallback.
     if (this.style === 'shimmer') row.style.setProperty('--lp', st.lineProgress.toFixed(3));
-    if (row.classList.contains('lv-gap') || this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
+    if (row.classList.contains('lv-gap') || row.querySelector('.lv-bgw') || this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
   }
 
   /** Start (or re-start) the CSS animations of the active line so they match the playback position.
@@ -207,6 +229,15 @@ export class LyricsView {
     const state = playing ? 'running' : 'paused';
     const line = this.sync.lines[st.line];
     const words = row.querySelectorAll('.lv-word');
+    const bgw = row.querySelectorAll('.lv-bgw');
+    if (bgw.length && line && line.background_words) {
+      bgw.forEach((w, i) => {
+        const t = line.background_words[i];
+        if (!t) return;
+        w.style.animation = `lv-bgw ${Math.max(220, t.end_ms - t.start_ms)}ms ease-out ${Math.round(t.start_ms - pos)}ms both`;
+        w.style.animationPlayState = state;
+      });
+    }
     if (row.classList.contains('lv-gap') && line && line.end_ms != null) {
       // Instrumental gap: dot k fills during the k-th third of the gap, then the row fades as the next line begins.
       const len = Math.max(900, line.end_ms - line.start_ms), third = len / 3;

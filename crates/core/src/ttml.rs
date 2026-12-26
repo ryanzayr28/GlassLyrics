@@ -209,6 +209,7 @@ pub fn parse_ttml(input: &str) -> Result<ParsedTtml, TtmlError> {
         let mut l = LyricLine::new(start, end, if text.is_empty() { bg_text.clone() } else { text }, words);
         if !bg_text.is_empty() && l.text != bg_text {
             l.background = Some(bg_text);
+            l.background_words = to_words(&p.bg).into_iter().map(|mut w| { w.text = w.text.replace(['(', ')'], ""); w }).filter(|w| !w.text.trim().is_empty()).collect();
         }
         if duet {
             if let Some(a) = &p.agent {
@@ -347,6 +348,8 @@ mod tests {
         assert_eq!(a.words[0].text, "Won");
         assert_eq!(a.words[1].text, "der ");
         assert_eq!(a.background.as_deref(), Some("ooh"));
+        assert_eq!(a.background_words.len(), 1);
+        assert_eq!((a.background_words[0].start_ms, a.background_words[0].end_ms, a.background_words[0].text.as_str()), (11_500, 12_000, "ooh"));
         assert_eq!(a.align, Align::Start);
         assert_eq!(p.lines[1].align, Align::End);
         assert_eq!(p.lines[1].text, "Second & more");

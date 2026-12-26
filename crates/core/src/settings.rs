@@ -306,6 +306,8 @@ impl Default for General {
 pub struct LyricsSettings {
     /// Highlight word by word when the lyrics carry word timing (enhanced LRC / TTML).
     pub word_by_word: bool,
+    /// Lines without word timing get estimated word times (spread by word length) so word-by-word styles work everywhere.
+    pub estimate_words: bool,
     /// Click a line to jump to it.
     pub click_to_seek: bool,
     /// Show backing vocals "(ooh)" small under their line.
@@ -326,7 +328,7 @@ pub struct LyricsSettings {
 
 impl Default for LyricsSettings {
     fn default() -> Self {
-        Self { word_by_word: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, distance_falloff: true, falloff_blur: 1.0, reduce_motion: false, reduce_blur: false }
+        Self { word_by_word: true, estimate_words: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, distance_falloff: true, falloff_blur: 1.0, reduce_motion: false, reduce_blur: false }
     }
 }
 

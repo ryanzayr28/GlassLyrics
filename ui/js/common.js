@@ -102,10 +102,10 @@ export function mainLook(s) {
 /** Push settings into CSS custom properties (clamped again server-side).
  *  kind 'main' = the main menu window, otherwise the floating player (`mode` = its current window mode). */
 /** Lyrics behaviour settings (separate from the look). Read by LyricsView; `domKey` changes when a rebuild is needed. */
-export const lyricsCfg = { word_by_word: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, distance_falloff: true, falloff_blur: 1, reduce_motion: false, reduce_blur: false, offsetMs: 0, domKey: '' };
+export const lyricsCfg = { word_by_word: true, click_to_seek: true, background_vocals: true, duet_alignment: true, instrumental_dots: true, estimate_words: true, distance_falloff: true, falloff_blur: 1, reduce_motion: false, reduce_blur: false, offsetMs: 0, domKey: '' };
 export function applyLyricsSettings(s) {
   Object.assign(lyricsCfg, (s && s.lyrics) || {});
-  lyricsCfg.domKey = [lyricsCfg.word_by_word, lyricsCfg.background_vocals, lyricsCfg.duet_alignment, lyricsCfg.instrumental_dots].join();
+  lyricsCfg.domKey = [lyricsCfg.estimate_words, lyricsCfg.word_by_word, lyricsCfg.background_vocals, lyricsCfg.duet_alignment, lyricsCfg.instrumental_dots].join();
   const r = document.documentElement;
   r.dataset.rmotion = lyricsCfg.reduce_motion ? '1' : '0';
   r.dataset.rblur = lyricsCfg.reduce_blur ? '1' : '0';

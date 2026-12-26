@@ -12,7 +12,7 @@ The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, ins
 
 - Local playback of MP3, FLAC, WAV, M4A and OGG with embedded tags and artwork
 - Lyrics from **LRCLIB** (official API), your own `.lrc` / `.ttml` files (same name next to the song) and manual import. `.ttml` and enhanced `.lrc` give **word-by-word** highlighting, duet sides and backing vocals.
-- **Lyrics behaviour** settings (Lyrics page): word-by-word, click a line to jump there, backing vocals, duet alignment, instrumental dots, distance blur/fade, reduce motion/blur, and a **per-song timing offset**
+- **Lyrics behaviour** settings (Lyrics page): word-by-word (with optional *estimated* word timing for line-timed lyrics), click a line to jump there, backing vocals, duet alignment, instrumental dots, distance blur/fade, reduce motion/blur, and a **per-song timing offset**
 - **Follow another app** (Spotify desktop, YouTube Music in a browser, other players): shows synced lyrics for whatever Windows reports as playing. Play/pause/next/previous are forwarded to that app. No Spotify API or login is used; only the title, artist, album, position and length that Windows publishes are read.
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)

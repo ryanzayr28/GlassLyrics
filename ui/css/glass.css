@@ -432,3 +432,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* lyric text follows the window size (script sets --wfit); long words may break rather than be cut off */
 .mode-lyrics .lv, .mode-full .lv, .mode-vinyl .lv { font-size: calc(var(--fs) * var(--wfit, 1)); }
 .mode-lyrics .lv-line, .mode-full .lv-line, .mode-vinyl .lv-line { overflow-wrap: anywhere; }
+
+/* Backing vocals sung word by word: each word brightens when it is sung */
+.lv-bg.has-words .lv-bgw { display: inline-block; white-space: pre; }
+.lv-line.active .lv-bg.has-words .lv-bgw { opacity: .4; }
+@keyframes lv-bgw { from { opacity: .4; transform: translateY(0); } 60% { transform: translateY(-.12em); } to { opacity: 1; transform: translateY(-.04em); } }
+:root[data-rmotion="1"] .lv-bgw { animation: none !important; opacity: 1 !important; transform: none !important; }

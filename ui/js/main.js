@@ -178,6 +178,7 @@ function pageLyrics() {
       el('div', { class: 'muted', text: 'How lyrics behave. The look (style, colours, glow) is under Appearance.' }),
       L('word_by_word', 'Word-by-word highlighting', 'When the lyrics carry word timing (.ttml or enhanced .lrc). Word lift and Plain sweep use it.'),
       L('click_to_seek', 'Click a line to jump there', 'Not available while click-through is on in the floating player. When following another app, Windows decides whether that app obeys.'),
+      L('estimate_words', 'Estimate word timing', 'When a song only has line timing (most LRCLIB lyrics), spread the words across the line so word-by-word styles still work. This is a guess from word length, not real timing; songs with real word timing (.ttml / enhanced .lrc) always use that.'),
       L('background_vocals', 'Backing vocals', 'Show "(ooh)" parts small under their line.'),
       L('duet_alignment', 'Duet alignment', 'Second singer on the other side, when the lyrics file says who sings.'),
       L('instrumental_dots', 'Instrumental dots', 'Three dots during gaps of 4 seconds or more.'),
