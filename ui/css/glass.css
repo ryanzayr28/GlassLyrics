@@ -447,11 +447,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 @keyframes lv-spin { to { transform: rotate(360deg); } }
 
 /* Rise & word glow: the line rises and glows like "Rise & glow", and every word lifts and brightens as it is sung, with overlapping, eased timing so it flows */
-:root[data-lstyle="rise_word"] .lv-line.active { transform: translateY(-3px) scale(calc(1 + .07 * var(--hl))); text-shadow: 0 0 calc(8px + 20px * var(--hl)) color-mix(in srgb, var(--accent) calc(30% + 40% * var(--hl)), transparent); }
+:root[data-lstyle="rise_word"] .lv-line.active { transform: translateY(-3px) scale(calc(1 + .09 * var(--hl))); text-shadow: 0 0 calc(10px + 26px * var(--hl)) color-mix(in srgb, var(--accent) calc(35% + 50% * var(--hl)), transparent), 0 0 calc(4px + 8px * var(--hl)) rgba(255, 255, 255, calc(.15 + .3 * var(--hl))); }
 :root[data-lstyle="rise_word"] .lv-word { display: inline-block; white-space: pre; }
 :root[data-lstyle="rise_word"] .lv-line.active .lv-word { color: color-mix(in srgb, var(--active) 45%, transparent); }
 @keyframes lv-rw {
   0%   { transform: translateY(0); color: color-mix(in srgb, var(--active) 45%, transparent); text-shadow: 0 0 0 transparent; }
-  50%  { transform: translateY(-.085em); color: var(--active); text-shadow: 0 0 calc(6px + 14px * var(--hl)) color-mix(in srgb, var(--accent) calc(30% + 45% * var(--hl)), transparent); }
-  100% { transform: translateY(-.04em); color: var(--active); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+  50%  { transform: translateY(-.085em); color: var(--active); text-shadow: 0 0 calc(10px + 26px * var(--hl)) color-mix(in srgb, var(--accent) calc(35% + 50% * var(--hl)), transparent), 0 0 calc(4px + 8px * var(--hl)) rgba(255, 255, 255, calc(.15 + .3 * var(--hl))); }
+  100% { transform: translateY(-.04em); color: var(--active); text-shadow: 0 0 calc(10px + 26px * var(--hl)) color-mix(in srgb, var(--accent) calc(35% + 50% * var(--hl)), transparent), 0 0 calc(4px + 8px * var(--hl)) rgba(255, 255, 255, calc(.15 + .3 * var(--hl))); }
 }
