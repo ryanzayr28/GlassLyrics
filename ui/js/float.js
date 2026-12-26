@@ -203,10 +203,10 @@ $('btn-mode').onclick = cycleMode;
 listen('cycle-mode', () => { if (settings) cycleMode(); }); // global shortcut
 $('btn-main').onclick = () => invoke('window_action', { action: 'show-main' });
 $('btn-hide').onclick = () => invoke('window_action', { action: 'hide-float' });
-$('play').onclick = () => invoke('player_toggle');
+$('play').onclick = () => { window.dispatchEvent(new Event('player-toggle')); invoke('player_toggle'); };
 // Small hover controls (lyrics and compact modes). They drive whatever is playing: the built-in player, or Spotify
 // and other apps when the source is "Follow another app".
-$('mini-play').onclick = () => invoke('player_toggle');
+$('mini-play').onclick = () => { window.dispatchEvent(new Event('player-toggle')); invoke('player_toggle'); };
 // ---- volume slider (built-in player volume, or Windows volume when following another app) ----
 let vol = 1, volBeforeMute = 0.7, volTimer = 0, volBusy = false;
 const paintVol = () => { $('vol-fill').style.height = `${Math.round(vol * 100)}%`; $('vol').classList.toggle('muted', vol <= 0.001); };

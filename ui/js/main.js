@@ -94,7 +94,7 @@ async function openFiles() {
 }
 const transport = (big) => el('div', { class: 'controls' },
   el('button', { class: 'btn icon', title: 'Previous', text: '⏮', onclick: () => invoke('player_prev') }),
-  el('button', { class: `btn icon ${big ? 'big' : ''} primary`, id: 'play-btn', title: 'Play / pause', text: clock.playing ? '⏸' : '▶', onclick: () => invoke('player_toggle') }),
+  el('button', { class: `btn icon ${big ? 'big' : ''} primary`, id: 'play-btn', title: 'Play / pause', text: clock.playing ? '⏸' : '▶', onclick: () => { window.dispatchEvent(new Event('player-toggle')); invoke('player_toggle'); } }),
   el('button', { class: 'btn icon', title: 'Next', text: '⏭', onclick: () => invoke('player_next') }));
 
 const sourceRow = () => select('Music source',

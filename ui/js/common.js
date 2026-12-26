@@ -145,20 +145,39 @@ export function startClockSync(clock, onChange) {
   // After a click-seek the clock jumps at once. Player states that still show the old position (another app answers
   // up to a second or two late) are ignored until one agrees with the target or the guard expires.
   let guard = null;
+  // After a play/pause click the button and lyrics follow at once; readings that still show the old state are ignored
+  // until the player agrees (it usually does within a fraction of a second) or 1.5 s pass.
+  let pg = null;
   const apply = (s) => {
-    if (guard) {
-      const now = performance.now();
-      const expect = guard.ms + (s.playing ? now - guard.t : 0);
-      if (now > guard.until || Math.abs(s.position_ms - expect) < 1500) guard = null;
+    const now = performance.now();
+    if (pg) {
+      if (now > pg.until || s.playing === pg.playing) pg = null;
       else return;
+    }
+    if (guard) {
+      // A play/pause change always counts; only a stale *position* is ignored.
+      if (s.playing !== clock.playing) guard = null;
+      else {
+        const expect = guard.ms + (s.playing ? now - guard.t : 0);
+        if (now > guard.until || Math.abs(s.position_ms - expect) < 1500) guard = null;
+        else return;
+      }
     }
     clock.set(s); onChange(); reschedule();
   };
   window.addEventListener('lyrics-seek', (e) => {
     const ms = e.detail;
     clock.pos = ms; clock.t = performance.now();
-    guard = { ms, t: clock.t, until: clock.t + 3000 };
+    guard = { ms, t: clock.t, until: clock.t + 2500 };
     onChange(); reschedule();
+  });
+  window.addEventListener('player-toggle', () => {
+    if (!clock.loaded) return;
+    clock.pos = clock.now(); clock.t = performance.now(); clock.playing = !clock.playing;
+    pg = { playing: clock.playing, until: clock.t + 1500 };
+    onChange(); reschedule();
+    // Check back with the player, so a toggle that did not take effect is corrected.
+    setTimeout(() => poll(), 600); setTimeout(() => poll(), 1700);
   });
   const poll = async () => { try { apply(await invoke('player_state')); } catch { /* backend busy */ } };
   function reschedule() {
