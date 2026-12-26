@@ -239,6 +239,12 @@ pub async fn lyrics_search(app: AppHandle, st: State<'_, AppState>, title: Strin
     Ok(update)
 }
 
+/// The "wrong lyrics" button: switch to the next version the providers found.
+#[tauri::command]
+pub async fn lyrics_next_version(app: AppHandle) -> Res<String> {
+    lyr::next_version(&app).await
+}
+
 #[tauri::command]
 pub fn lyrics_select(app: AppHandle, lyrics: Lyrics) {
     lyr::apply_choice(&app, lyrics);

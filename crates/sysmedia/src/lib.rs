@@ -112,6 +112,9 @@ pub fn adjust_for_age(position_ms: i64, age_ms: i64, playing: bool, duration_ms:
     }
 }
 
+/// A new reading that differs this much from where the last one predicted the song to be is sent on to the UI.
+const DRIFT_RESYNC_MS: i64 = 450;
+
 #[derive(Debug, Clone, Copy)]
 pub enum Control {
     TogglePlay,
@@ -149,11 +152,14 @@ impl SysMedia {
                 win::init();
                 let mut enabled = false;
                 let mut poll_now = false;
+                // After pause/seek/skip the other app takes a moment to report the new state: poll fast for a short while.
+                let mut fast_until: Option<Instant> = None;
                 let mut art_tries = 0u8;
                 let mut change_at: Option<(Instant, Option<u64>)> = None;
                 loop {
                     let msg = if enabled && !poll_now {
-                        match rx.recv_timeout(Duration::from_millis(1000)) {
+                        let wait = if fast_until.is_some_and(|t| Instant::now() < t) { 120 } else { 1000 };
+                        match rx.recv_timeout(Duration::from_millis(wait)) {
                             Ok(m) => Some(m),
                             Err(RecvTimeoutError::Timeout) => None,
                             Err(RecvTimeoutError::Disconnected) => break,
@@ -180,6 +186,7 @@ impl SysMedia {
                             #[cfg(not(feature = "winrt"))]
                             let _ = c;
                             poll_now = true; // show the effect quickly
+                            fast_until = Some(Instant::now() + Duration::from_millis(1800));
                             continue;
                         }
                         None => {}
@@ -223,7 +230,7 @@ impl SysMedia {
                         (None, Some(_)) | (Some(_), None) => (true, true),
                         (Some(a), Some(b)) => {
                             let same = same_track(a, b);
-                            let jumped = (a.position_at(b.captured) as i64 - b.position_ms as i64).abs() > 2500;
+                            let jumped = (a.position_at(b.captured) as i64 - b.position_ms as i64).abs() > DRIFT_RESYNC_MS;
                             let art_arrived = a.artwork.is_none() && b.artwork.is_some();
                             (!same || a.playing != b.playing || jumped || art_arrived || a.duration_ms != b.duration_ms, !same)
                         }

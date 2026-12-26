@@ -9,6 +9,53 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Versions found for the current track by the "wrong lyrics" button: (track key, versions, index shown).
+static ALT: std::sync::Mutex<Option<(String, Vec<Lyrics>)>> = std::sync::Mutex::new(None);
+
+fn same_version(a: &Lyrics, b: &Lyrics) -> bool {
+    if a.source_url.is_some() && a.source_url == b.source_url {
+        return true;
+    }
+    a.provider == b.provider && a.lines.len() == b.lines.len() && a.lines.first().map(|l| &l.text) == b.lines.first().map(|l| &l.text)
+}
+
+/// "Wrong lyrics": show the next version the providers returned for this track (wraps around). Returns a short message.
+pub async fn next_version(app: &AppHandle) -> Result<String, String> {
+    let st = app.state::<AppState>();
+    let track = st.track.lock().unwrap().clone().ok_or("Open a track first.")?;
+    let key = format!("{}|{}|{:?}", track.title, track.artist, track.duration_secs);
+    let cached = ALT.lock().unwrap().as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone());
+    let versions = match cached {
+        Some(v) => v,
+        None => {
+            let (cands, errors) = st.engine.read().await.search_all(&query_for(&track)).await;
+            let mut v: Vec<Lyrics> = Vec::new();
+            for c in cands {
+                if !v.iter().any(|x| same_version(x, &c.lyrics)) {
+                    v.push(c.lyrics);
+                }
+            }
+            if v.is_empty() {
+                return Err(if errors.is_empty() { "No other version found.".into() } else { "Lyrics providers could not be reached.".into() });
+            }
+            *ALT.lock().unwrap() = Some((key, v.clone()));
+            v
+        }
+    };
+    let current = st.lyrics.lock().unwrap().lyrics.clone();
+    let shown = current.as_ref().and_then(|c| versions.iter().position(|v| same_version(v, c)));
+    if versions.len() == 1 && shown == Some(0) {
+        return Err("No other version found.".into());
+    }
+    let next = match shown {
+        Some(i) => (i + 1) % versions.len(),
+        None => 0,
+    };
+    let chosen = versions[next].clone();
+    apply_choice(app, chosen);
+    Ok(format!("Version {} of {}", next + 1, versions.len()))
+}
+
 pub fn query_for(track: &library::TrackInfo) -> TrackQuery {
     TrackQuery { title: track.title.clone(), artist: track.artist.clone(), album: track.album.clone(), duration_secs: track.duration_secs, isrc: None }
 }

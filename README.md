@@ -18,7 +18,7 @@ The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, ins
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
 - Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide and window-mode shortcuts (Ctrl+Alt+L, Ctrl+Alt+M)
 - **Vinyl mode** (fourth window mode; own Appearance section: background, tint, record size, spin speed, grooves, reflection, tonearm, text style, Ctrl+Alt+M cycles modes): a turntable whose record is the album cover as a picture disc with grooves. The disc turns while playing and the tonearm moves across the record with the song position. Lyrics, timeline and buttons sit beside it; the ⤢ button goes full screen (Esc leaves). The turntable is drawn from scratch in CSS, inspired by Brio's layout.
-- Four lyric styles (Appearance → Lyric style): **Rise & glow**, **Shimmer sweep**, **Word lift**, **Plain sweep**. Word lift and Plain sweep use real word timing when a song has it and estimate it from the line otherwise.
+- Five lyric styles (Rise & glow, Shimmer, Word lift, Plain sweep, Rise & word glow) (Appearance → Lyric style): **Rise & glow**, **Shimmer sweep**, **Word lift**, **Plain sweep**. Word lift and Plain sweep use real word timing when a song has it and estimate it from the line otherwise.
 - Cover art is read from the audio file's tags, or from the other app when following Spotify/browsers, and feeds the artwork background.
 - Lyric text size follows the window size in Lyrics, Full and Vinyl modes (so lines are not cut in a small window)
 - Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes
@@ -125,6 +125,7 @@ Lyrics default to **SF Pro Display** (the Apple Music lyrics font) when it is in
 - [ ] Change appearance settings, update to the next release, and confirm they are still set
 - [ ] Lyrics: click a line in the floating player to jump to it (built-in player); following Spotify, check whether Spotify obeys the jump request; put a `.ttml` next to a song and check word-by-word, backing vocals, duet side and instrumental dots; per-song offset buttons on the Lyrics page
 - [ ] Vinyl mode: disc turns only while playing, needle follows the timeline, full screen button and Esc, size/position remembered, leaving vinyl leaves full screen, CPU stays low while it spins (compare Task Manager)
+- [ ] Following Spotify: pause button and timeline reflect Spotify within about a quarter of a second; the refresh button on the player (wrong lyrics) cycles through LRCLIB versions
 - [ ] Tray icon, minimize to tray, start with Windows, launch minimized, second launch focuses the first
 - [ ] Idle CPU/RAM in Task Manager (nothing has been measured yet; no figures are claimed)
 

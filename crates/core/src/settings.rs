@@ -22,7 +22,7 @@ pub struct Appearance {
     pub line_spacing: f32,
     pub align: String,     // "left" | "center" | "right"
     pub animation: String, // "smooth" | "fade" | "none"
-    /// "rise_glow" | "shimmer" | "word_lift" | "plain_sweep"
+    /// "rise_glow" | "shimmer" | "word_lift" | "plain_sweep" | "rise_word"
     pub lyric_style: String,
     pub artwork_background: bool,
     /// What the artwork background looks like: "blur" | "topography" (slowly drifting contour map) | "topography_still".
@@ -401,7 +401,7 @@ impl Settings {
         a.align = one_of(&a.align, &["left", "center", "right"], &d.align);
         a.animation = one_of(&a.animation, &["smooth", "fade", "none"], &d.animation);
         a.artwork_style = one_of(&a.artwork_style, &["blur", "topography", "topography_still"], &d.artwork_style);
-        a.lyric_style = one_of(&a.lyric_style, &["rise_glow", "shimmer", "word_lift", "plain_sweep"], &d.lyric_style);
+        a.lyric_style = one_of(&a.lyric_style, &["rise_glow", "shimmer", "word_lift", "plain_sweep", "rise_word"], &d.lyric_style);
 
         a.bg_mode = one_of(&a.bg_mode, &["solid", "custom_gradient", "album_gradient"], &d.bg_mode);
         a.gradient_from = safe_color(&a.gradient_from, &d.gradient_from);

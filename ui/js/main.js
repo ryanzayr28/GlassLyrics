@@ -110,7 +110,9 @@ function pageHome() {
   const bar = el('div', { class: 'bar', onclick: (e) => {
     if (!clock.duration) return;
     const r = bar.getBoundingClientRect();
-    invoke('player_seek', { ms: Math.floor(((e.clientX - r.left) / r.width) * clock.duration) }).catch((er) => toast(String(er)));
+    const ms = Math.floor(((e.clientX - r.left) / r.width) * clock.duration);
+    window.dispatchEvent(new CustomEvent('lyrics-seek', { detail: ms }));
+    invoke('player_seek', { ms }).catch((er) => toast(String(er)));
   } }, fill);
   const lv = el('div', { class: 'lv mask', style: 'height:150px' });
   const view = new LyricsView(lv, 'list');
@@ -173,7 +175,7 @@ function pageLyrics() {
   };
   return [el('h1', { text: 'Lyrics' }),
     card('Manual search', el('div', { class: 'row' }, title, artist, el('button', { class: 'btn primary', text: 'Search', onclick: search }), el('button', { class: 'btn', text: 'Import file…', onclick: importLrc })), status, list),
-    card('Current lyrics', info),
+    card('Current lyrics', info, el('div', { class: 'controls' }, el('button', { class: 'btn', text: 'Wrong lyrics? Try the next version', onclick: async (e) => { e.target.disabled = true; try { toast(await invoke('lyrics_next_version')); } catch (err) { toast(String(err)); } e.target.disabled = false; } }))),
     card('Lyrics behaviour',
       el('div', { class: 'muted', text: 'How lyrics behave. The look (style, colours, glow) is under Appearance.' }),
       L('word_by_word', 'Word-by-word highlighting', 'When the lyrics carry word timing (.ttml or enhanced .lrc). Word lift and Plain sweep use it.'),
@@ -399,7 +401,7 @@ function playerAppearance() {
       slider('Other lines: opacity', 0.1, 1, 0.05, A('inactive_opacity'), S('inactive_opacity')),
       slider('Other lines: blur', 0, 8, 0.5, A('inactive_blur'), S('inactive_blur'), 'px'),
       el('div', { class: 'muted', text: 'Highlight makes the current line glow and grow more. Lower opacity and a little blur on the other lines make the current one easier to follow (blur uses a bit of GPU). Applies to the Lyrics and Full modes.' }),
-      select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep']], A('lyric_style'), S('lyric_style')),
+      select('Lyric style', [['rise_glow', 'Rise & glow'], ['shimmer', 'Shimmer sweep'], ['word_lift', 'Word lift'], ['plain_sweep', 'Plain sweep'], ['rise_word', 'Rise & word glow (smooth, word by word)']], A('lyric_style'), S('lyric_style')),
       el('div', { class: 'muted', text: 'Word lift and Plain sweep use word timing when a song has it; otherwise word timing is estimated from the line.' }),
       select('Lyric animation', [['smooth', 'Smooth scroll'], ['fade', 'Fade only'], ['none', 'None']], A('animation'), S('animation')),
       select('Font preset', FONT_PRESETS.map(([id, label]) => [id, label]), () => (FONT_PRESETS.find(([, , v]) => v === a.font_family) || ['custom'])[0], (id) => { const f = FONT_PRESETS.find(([k]) => k === id); if (f && f[2]) { change((s) => { s.appearance.font_family = f[2]; }); show('Appearance'); } }),

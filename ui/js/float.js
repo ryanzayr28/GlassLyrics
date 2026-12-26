@@ -113,6 +113,16 @@ let isFs = false;
 $('frame').querySelector('.drag').after(vinylNode());
 const vinyl = new Vinyl(document.body, $('frame'), clock, () => (settings ? settings.appearance.vinyl : null));
 const leaveFs = () => invoke('float_fullscreen', { on: false }).then((v) => { isFs = v; }).catch(() => {});
+setIcon($('btn-wrong'), 'refresh-cw');
+let flashT = 0;
+function flash(msg) { const f = $('flash'); f.textContent = msg; f.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => f.classList.remove('on'), 2200); }
+$('btn-wrong').onclick = async () => {
+  const b = $('btn-wrong');
+  if (b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try { flash(await invoke('lyrics_next_version')); } catch (e) { flash(String(e)); }
+  b.classList.remove('busy');
+};
 $('btn-fs').onclick = () => invoke('float_fullscreen', {}).then((v) => { isFs = v; }).catch(() => {});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isFs) leaveFs(); });
 
@@ -228,7 +238,9 @@ $('bar').addEventListener('pointermove', (e) => { if (barDrag) $('fill').style.w
 $('bar').addEventListener('pointerup', (e) => {
   if (!barDrag) return;
   barDrag = false;
-  invoke('player_seek', { ms: Math.floor(barFrac(e) * clock.duration) }).catch(() => {});
+  const ms = Math.floor(barFrac(e) * clock.duration);
+  window.dispatchEvent(new CustomEvent('lyrics-seek', { detail: ms })); // jump the clock now; ignore stale player readings
+  invoke('player_seek', { ms }).catch(() => {});
 });
 
 init();

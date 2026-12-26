@@ -438,3 +438,20 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .lv-line.active .lv-bg.has-words .lv-bgw { opacity: .4; }
 @keyframes lv-bgw { from { opacity: .4; transform: translateY(0); } 60% { transform: translateY(-.12em); } to { opacity: 1; transform: translateY(-.04em); } }
 :root[data-rmotion="1"] .lv-bgw { animation: none !important; opacity: 1 !important; transform: none !important; }
+
+/* small message at the bottom of the floating player (e.g. "Version 2 of 4") */
+.flash { position: absolute; left: 50%; bottom: 10px; transform: translate(-50%, 6px); z-index: 4; padding: 5px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; }
+.flash.on { opacity: 1; transform: translate(-50%, 0); }
+#btn-wrong .ico { width: 14px; height: 14px; }
+#btn-wrong.busy .ico { animation: lv-spin 1s linear infinite; }
+@keyframes lv-spin { to { transform: rotate(360deg); } }
+
+/* Rise & word glow: the line rises and glows like "Rise & glow", and every word lifts and brightens as it is sung, with overlapping, eased timing so it flows */
+:root[data-lstyle="rise_word"] .lv-line.active { transform: translateY(-3px) scale(calc(1 + .07 * var(--hl))); text-shadow: 0 0 calc(8px + 20px * var(--hl)) color-mix(in srgb, var(--accent) calc(30% + 40% * var(--hl)), transparent); }
+:root[data-lstyle="rise_word"] .lv-word { display: inline-block; white-space: pre; }
+:root[data-lstyle="rise_word"] .lv-line.active .lv-word { color: color-mix(in srgb, var(--active) 45%, transparent); }
+@keyframes lv-rw {
+  0%   { transform: translateY(0); color: color-mix(in srgb, var(--active) 45%, transparent); text-shadow: 0 0 0 transparent; }
+  50%  { transform: translateY(-.085em); color: var(--active); text-shadow: 0 0 calc(6px + 14px * var(--hl)) color-mix(in srgb, var(--accent) calc(30% + 45% * var(--hl)), transparent); }
+  100% { transform: translateY(-.04em); color: var(--active); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+}

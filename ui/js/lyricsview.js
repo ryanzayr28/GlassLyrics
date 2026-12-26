@@ -3,6 +3,8 @@ import { el, LyricSync, invoke, lyricsCfg } from './common.js';
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 /** Blur steps per distance (in units of the falloff-blur setting), as in Brio: 0, 1, 1, 1.7, 2.4. */
 const FALL = [0, 1, 1, 1.7, 2.4];
+/** Styles that animate word by word. */
+const WORDY = new Set(['word_lift', 'plain_sweep', 'rise_word']);
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
 
 /** Spread words over a time span in proportion to their length (ESTIMATED timing; real word timing is used when a source has it). */
@@ -114,7 +116,7 @@ export class LyricsView {
     this.style = currentStyle();
     let lyrics = update && update.status === 'found' ? update.lyrics : null;
     this.cfgKey = lyricsCfg.domKey;
-    if (lyricsCfg.word_by_word && lyricsCfg.estimate_words && (this.style === 'word_lift' || this.style === 'plain_sweep')) lyrics = withEstimatedWords(lyrics);
+    if (lyricsCfg.word_by_word && lyricsCfg.estimate_words && WORDY.has(this.style)) lyrics = withEstimatedWords(lyrics);
     this.sync = new LyricSync(lyrics);
     this.shown = lyrics;
     this.active = -2;
@@ -140,7 +142,7 @@ export class LyricsView {
     if (!l.lines.length) return this.message('No lyrics found.');
 
     // Word spans are only needed by the two word-aware styles (and only for lines that have word timing).
-    const wantWords = lyricsCfg.word_by_word && (this.style === 'word_lift' || this.style === 'plain_sweep');
+    const wantWords = lyricsCfg.word_by_word && WORDY.has(this.style);
     this.rows = l.lines.filter((ln) => this.sync.synced ? ln.start_ms != null : true).map((ln) => {
       const row = el('div', { class: 'lv-line' });
       const blank = !(ln.text || '').trim() && !(ln.words && ln.words.length);
@@ -213,7 +215,7 @@ export class LyricsView {
     if (!row) return;
     // Line-level progress drives Shimmer sweep and the Plain sweep fallback.
     if (this.style === 'shimmer') row.style.setProperty('--lp', st.lineProgress.toFixed(3));
-    if (row.classList.contains('lv-gap') || row.querySelector('.lv-bgw') || this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
+    if (row.classList.contains('lv-gap') || row.querySelector('.lv-bgw') || WORDY.has(this.style)) this.arm(row, st, posMs);
   }
 
   /** Start (or re-start) the CSS animations of the active line so they match the playback position.
@@ -248,12 +250,19 @@ export class LyricsView {
       row.style.animation = `lv-gapout 450ms ease-in ${Math.round(line.end_ms - 450 - pos)}ms both`;
       row.style.animationPlayState = state;
     } else if (words.length && line && line.words) {
+      const rw = this.style === 'rise_word';
       const lift = this.style === 'word_lift';
       words.forEach((w, i) => {
         const t = line.words[i];
         if (!t) return;
-        const d = Math.max(lift ? 320 : 60, t.end_ms - t.start_ms);
-        w.style.animation = lift ? `lv-wl ${d}ms cubic-bezier(.22,.8,.3,1) ${Math.round(t.start_ms - pos)}ms both` : `lv-p ${d}ms linear ${Math.round(t.start_ms - pos)}ms both`;
+        if (rw) {
+          // Smooth: each word starts a little early and lasts longer than it is sung, so neighbouring words overlap.
+          const d = Math.max(520, (t.end_ms - t.start_ms) * 1.25 + 220);
+          w.style.animation = `lv-rw ${Math.round(d)}ms cubic-bezier(.33,0,.2,1) ${Math.round(t.start_ms - 140 - pos)}ms both`;
+        } else {
+          const d = Math.max(lift ? 320 : 60, t.end_ms - t.start_ms);
+          w.style.animation = lift ? `lv-wl ${d}ms cubic-bezier(.22,.8,.3,1) ${Math.round(t.start_ms - pos)}ms both` : `lv-p ${d}ms linear ${Math.round(t.start_ms - pos)}ms both`;
+        }
         w.style.animationPlayState = state;
       });
     } else if (this.style === 'plain_sweep' && line && line.end_ms != null) {
