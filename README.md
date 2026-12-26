@@ -32,7 +32,7 @@ The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, ins
 | Provider | Status | Why |
 |---|---|---|
 | LRCLIB | **Integrated** | Official public API, no key. Line-synced + plain lyrics. |
-| Lastwave Lyrics (clashgram.org) | **Integrated, untested live** | Open API, no key, LRCLIB-compatible `/api/get` (line-synced + plain). Its word-level TTML output is not used yet. Added without a live test because the build sandbox cannot reach the host. Credit: Lastwave Lyrics, GPL-3.0 server project by Clash Projects. |
+| Lastwave Lyrics (clashgram.org) | **Integrated, untested live** | Open API, no key. Native `/v1/lyrics` (word-by-word, line-synced, plain; ISRC lookup when known) with the LRCLIB-compatible `/api/get` as fallback. Response parsing is unit-tested against the documented format; no live request was made because the build sandbox cannot reach the host. Credit: Lastwave Lyrics (GPL-3.0 server by Clash Projects). |
 | YouLyPlus / LyricsPlus | Not integrated | Word-level sync exists, but the public instances are built on scraped commercial sources and no usage permission was found. YouLyPlus itself is a browser extension. A self-hosted LyricsPlus (Apache-2.0) opt-in is planned. |
 | Genius | Not integrated | The official API returns metadata and a link, not lyric text. Metadata-only support is planned. |
 | Oldie Lyrics, Lyrics Mania, Lyrics Freak, Song Lyrics, Lyrics Mode, Lyrics.com, RC Lyrics Band, Lyricsify | Not integrated | No documented public API or third-party permission found (research date: 2026-12-18). Using them would mean scraping, which GlassLyrics does not do. "Not found" here means nothing was found, not that the site forbids use. |

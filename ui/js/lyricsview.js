@@ -153,7 +153,7 @@ export class LyricsView {
       } else if (wantWords && ln.words && ln.words.length) {
         row.classList.add('has-words');
         // TTML carries its own spaces (syllables of one word must stay glued); other sources get a space between words.
-        const exact = l.provider === 'local-ttml';
+        const exact = l.provider === 'local-ttml' || l.provider === 'lastwave';
         ln.words.forEach((w, i) => row.append(el('span', { class: 'lv-word', text: w.text + (!exact && i < ln.words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
       } else {
         row.append(ln.text || '♪');
@@ -162,7 +162,7 @@ export class LyricsView {
         const bg = el('span', { class: 'lv-bg' });
         if (wantWords && ln.background_words && ln.background_words.length) {
           bg.classList.add('has-words');
-          const exact = l.provider === 'local-ttml';
+          const exact = l.provider === 'local-ttml' || l.provider === 'lastwave';
           ln.background_words.forEach((w, i) => bg.append(el('span', { class: 'lv-bgw', text: w.text + (!exact && i < ln.background_words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
         } else bg.textContent = ln.background;
         row.append(bg);
