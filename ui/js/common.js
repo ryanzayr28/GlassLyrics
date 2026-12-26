@@ -69,7 +69,7 @@ export function floatLook(s, mode, palette) {
   return {
     vars: {
       '--accent': a.accent, '--font': a.font_family,
-      '--fs': `${m.font_size}px`, '--fw': String(m.font_weight), '--lh': String(m.line_spacing), '--align': m.align,
+      '--jc': { left: 'flex-start', right: 'flex-end' }[m.align] || 'center', '--fs': `${m.font_size}px`, '--fw': String(m.font_weight), '--lh': String(m.line_spacing), '--align': m.align,
       '--text': a.text_color, '--active': a.active_color,
       '--bg-alpha': String(a.bg_opacity), '--blur': `${a.blur}px`, '--border-alpha': String(a.border_opacity), '--radius': `${a.corner_radius}px`,
       '--win-opacity': String(s.window.opacity),

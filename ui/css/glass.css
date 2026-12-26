@@ -360,14 +360,20 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .lv-bg { display: block; font-size: .62em; font-weight: 500; line-height: 1.25; margin-top: .1em; opacity: .78; -webkit-text-fill-color: color-mix(in srgb, var(--active) 80%, transparent); }
 .mode-compact .lv-bg { display: none; }
 /* Instrumental gap */
-.lv-gap { display: flex; gap: .3em; justify-content: center; padding-top: .35em; padding-bottom: .35em; }
+.lv-gap { display: flex; gap: .3em; justify-content: var(--jc, center); padding-top: .35em; padding-bottom: .35em; }
 .lv-line.end.lv-gap { justify-content: flex-end; }
-.lv-gap i { width: .42em; height: .42em; border-radius: 50%; background: var(--text); opacity: .5; }
-.lv-gap.active i { animation: lv-dot 1.4s ease-in-out infinite; background: var(--active); }
-.lv-gap.active i:nth-child(2) { animation-delay: .2s; }
-.lv-gap.active i:nth-child(3) { animation-delay: .4s; }
-:root[data-rmotion="1"] .lv-gap.active i { animation: none; opacity: 1; }
-@keyframes lv-dot { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+.lv-gap i { width: .42em; height: .42em; border-radius: 50%; background: var(--text); opacity: .4; transform-origin: center; }
+.lv-gap.active i { background: var(--active); }
+/* The dots fill one after another across the gap, so the third one lights just as the next line starts; the row then fades out. Timing is set by script. */
+@keyframes lv-dotfill { from { opacity: .3; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
+@keyframes lv-gapout { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.3); } }
+:root[data-rmotion="1"] .lv-gap i, :root[data-rmotion="1"] .lv-gap { animation: none !important; }
+:root[data-rmotion="1"] .lv-gap.active i { opacity: 1; }
+/* Backing vocals: come in softly when their line starts, glow while it is sung, settle back afterwards */
+.lv-bg { transition: opacity .5s ease; }
+.lv-line.active .lv-bg { opacity: .95; animation: lv-bgin .7s cubic-bezier(.22, .8, .3, 1) both; text-shadow: 0 0 .6em color-mix(in srgb, var(--active) 55%, transparent); }
+@keyframes lv-bgin { from { opacity: 0; transform: translateY(.35em); filter: blur(3px); } to { opacity: .95; transform: none; filter: blur(0); } }
+:root[data-rmotion="1"] .lv-line.active .lv-bg { animation: none; }
 
 /* ================= vinyl mode: picture-disc turntable (geometry comes from script as px custom properties) ================= */
 .vinyl { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }

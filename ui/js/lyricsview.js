@@ -191,7 +191,7 @@ export class LyricsView {
     if (!row) return;
     // Line-level progress drives Shimmer sweep and the Plain sweep fallback.
     if (this.style === 'shimmer') row.style.setProperty('--lp', st.lineProgress.toFixed(3));
-    if (this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
+    if (row.classList.contains('lv-gap') || this.style === 'word_lift' || this.style === 'plain_sweep') this.arm(row, st, posMs);
   }
 
   /** Start (or re-start) the CSS animations of the active line so they match the playback position.
@@ -207,7 +207,16 @@ export class LyricsView {
     const state = playing ? 'running' : 'paused';
     const line = this.sync.lines[st.line];
     const words = row.querySelectorAll('.lv-word');
-    if (words.length && line && line.words) {
+    if (row.classList.contains('lv-gap') && line && line.end_ms != null) {
+      // Instrumental gap: dot k fills during the k-th third of the gap, then the row fades as the next line begins.
+      const len = Math.max(900, line.end_ms - line.start_ms), third = len / 3;
+      row.querySelectorAll('i').forEach((d, k) => {
+        d.style.animation = `lv-dotfill ${Math.round(third)}ms ease-in-out ${Math.round(line.start_ms + k * third - pos)}ms both`;
+        d.style.animationPlayState = state;
+      });
+      row.style.animation = `lv-gapout 450ms ease-in ${Math.round(line.end_ms - 450 - pos)}ms both`;
+      row.style.animationPlayState = state;
+    } else if (words.length && line && line.words) {
       const lift = this.style === 'word_lift';
       words.forEach((w, i) => {
         const t = line.words[i];
