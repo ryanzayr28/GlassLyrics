@@ -33,7 +33,7 @@ impl Lrclib {
         Ok(Self { client, base: base.trim_end_matches('/').to_string() })
     }
 
-    async fn get_json(&self, path: &str, params: &[(&str, String)]) -> Result<Option<Value>, ProviderError> {
+    pub(crate) async fn get_json(&self, path: &str, params: &[(&str, String)]) -> Result<Option<Value>, ProviderError> {
         let resp = self
             .client
             .get(format!("{}{}", self.base, path))

@@ -10,6 +10,7 @@ use glasslyrics_audio::AudioEngine;
 use glasslyrics_core::cache::Cache;
 use glasslyrics_core::engine::LyricsEngine;
 use glasslyrics_core::provider::LyricsProvider;
+use glasslyrics_core::providers::lastwave::Lastwave;
 use glasslyrics_core::providers::lrclib::Lrclib;
 use glasslyrics_core::settings::Settings;
 use state::{AppState, LyricsUpdate, Queue};
@@ -57,7 +58,8 @@ fn main() {
             cache.purge_provider("spicy_lyrics"); // removed in 0.4.0
 
             let lrclib: Arc<dyn LyricsProvider> = Arc::new(Lrclib::new(env!("CARGO_PKG_VERSION"), HOMEPAGE).map_err(|e| e.to_string())?);
-            let mut engine = LyricsEngine::new(vec![lrclib]);
+            let lastwave: Arc<dyn LyricsProvider> = Arc::new(Lastwave::new(env!("CARGO_PKG_VERSION"), HOMEPAGE).map_err(|e| e.to_string())?);
+            let mut engine = LyricsEngine::new(vec![lrclib, lastwave]);
             engine.set_priority(&settings.providers.order);
             for s in engine.statuses(vec![]) {
                 engine.set_enabled(&s.info.id, !settings.providers.disabled.contains(&s.info.id));
