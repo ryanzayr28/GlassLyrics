@@ -372,10 +372,17 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* ================= vinyl mode: picture-disc turntable (geometry comes from script as px custom properties) ================= */
 .vinyl { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .mode-vinyl .vinyl { display: block; }
-.mode-vinyl .topo, .mode-vinyl .float-art-bg { display: none !important; }
-body.mode-vinyl.float .frame { background: linear-gradient(180deg, color-mix(in srgb, var(--vtint, #4a3b3e) 38%, #181214), #0a0708 92%); }
+/* Vinyl backgrounds (Appearance → Vinyl): "follow" keeps the floating player's own background rules */
+.float.mode-vinyl[data-vbg="album"] .frame { background: linear-gradient(180deg, color-mix(in srgb, var(--vtint, #4a3b3e) calc(var(--vts, .38) * 100%), #181214), #0a0708 92%); }
+.float.mode-vinyl[data-vbg="black"] .frame { background: #050506; }
+.float.mode-vinyl[data-vbg="cover_blur"] .frame { background: #0a0708; }
+.float.mode-vinyl[data-vbg="cover_blur"] .float-art-bg.on { display: block; opacity: .55; }
+.float.mode-vinyl:not([data-vbg="follow"]) .topo { display: none; }
+.float.mode-vinyl[data-vbg="album"] .float-art-bg, .float.mode-vinyl[data-vbg="black"] .float-art-bg { display: none; }
+.float.mode-vinyl[data-vneedle="0"] .v-arm, .float.mode-vinyl[data-vneedle="0"] .v-plinth, .float.mode-vinyl[data-vneedle="0"] .v-pivot { display: none; }
+.float.mode-vinyl[data-vsheen="0"] .v-sheen { display: none; }
 .v-disc { position: absolute; left: calc(var(--cx) - var(--R)); top: calc(var(--cy) - var(--R)); width: var(--D); height: var(--D); border-radius: 50%; background: #0b0b0c; box-shadow: 0 calc(var(--D) * .02) calc(var(--D) * .08) rgba(0, 0, 0, .6); }
-.v-spin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; will-change: transform; animation: v-rot 9s linear infinite; animation-play-state: paused; }
+.v-spin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; will-change: transform; animation: v-rot var(--spin, 9s) linear infinite; animation-play-state: paused; }
 .v-disc.playing .v-spin { animation-play-state: running; }
 @keyframes v-rot { to { transform: rotate(360deg); } }
 .v-cover { position: absolute; inset: 0; background: #1d1b1c center / cover no-repeat; }
@@ -385,7 +392,7 @@ body.mode-vinyl.float .frame { background: linear-gradient(180deg, color-mix(in 
   radial-gradient(circle closest-side, transparent 0 13%, rgba(0, 0, 0, .78) 13.6% 17%, transparent 17.6%),
   radial-gradient(circle closest-side, transparent 0 40%, rgba(0, 0, 0, .5) 40.3% 41.3%, transparent 41.6% 63%, rgba(0, 0, 0, .5) 63.3% 64.3%, transparent 64.6% 80%, rgba(0, 0, 0, .5) 80.3% 81.3%, transparent 81.6%),
   repeating-radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, .3) 2.6px 4px),
-  rgba(0, 0, 0, .12); }
+  rgba(0, 0, 0, .12); opacity: var(--gs, 1); }
 /* the light reflection stays still while the record turns */
 .v-sheen { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 7%, rgba(255, 255, 255, .13) 11%, transparent 17%, transparent 55%, rgba(255, 255, 255, .09) 61%, transparent 67%); }
 .v-hole { position: absolute; left: 50%; top: 50%; width: calc(var(--D) * .045); height: calc(var(--D) * .045); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #0c0c0c 0 40%, #b9bec6 46% 68%, #2a2c31 72%); box-shadow: 0 0 calc(var(--D) * .01) rgba(0, 0, 0, .7); }
@@ -400,13 +407,13 @@ body.mode-vinyl.float .frame { background: linear-gradient(180deg, color-mix(in 
 :root[data-rmotion="1"] .v-spin { animation: none; }
 
 /* the right-hand panel: title, lyrics, timeline and buttons */
-body.mode-vinyl .body { position: absolute; z-index: 1; left: var(--vpl, 55%); top: var(--vpt, 0); right: var(--vpr, 4%); bottom: var(--vpb, 0); padding: 0; justify-content: center; gap: calc(1.2vmin + 6px); }
+.mode-vinyl .body { position: absolute; z-index: 1; left: var(--vpl, 55%); top: var(--vpt, 0); right: var(--vpr, 4%); bottom: var(--vpb, 0); padding: 0; justify-content: center; gap: calc(1.2vmin + 6px); }
 .mode-vinyl .head { display: block; }
 .mode-vinyl .art { display: none; }
 .mode-vinyl .info .t { font-size: clamp(20px, 4vmin, 64px); line-height: 1.12; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mode-vinyl .info .a { font-size: clamp(13px, 2vmin, 30px); margin-top: .3em; white-space: normal; }
 .mode-vinyl .info .credit-line { display: block; }
-.mode-vinyl .lv { --align: left; --fs: clamp(16px, 3.2vmin, 56px); flex: 1 1 auto; max-height: 46vmin; min-height: 8em; -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
+.mode-vinyl .lv { flex: 1 1 auto; max-height: 46vmin; min-height: 8em; -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
 .mode-vinyl .controls-row { display: flex; zoom: var(--vz, 1); }
 .mode-vinyl .controls-row .controls { justify-content: flex-start; }
 .mode-vinyl .to-live { bottom: 22%; }
@@ -415,3 +422,7 @@ body.mode-vinyl .body { position: absolute; z-index: 1; left: var(--vpl, 55%); t
 .mode-vinyl .drag { inset: 0; height: auto; z-index: 0; }
 #btn-fs { display: none; }
 .mode-vinyl #btn-fs { display: inline-block; }
+
+/* lyric text follows the window size (script sets --wfit); long words may break rather than be cut off */
+.mode-lyrics .lv, .mode-full .lv, .mode-vinyl .lv { font-size: calc(var(--fs) * var(--wfit, 1)); }
+.mode-lyrics .lv-line, .mode-full .lv-line, .mode-vinyl .lv-line { overflow-wrap: anywhere; }

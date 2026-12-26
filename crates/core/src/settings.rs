@@ -43,6 +43,44 @@ pub struct Appearance {
     /// Colour of the progress line (Full mode) and of the play/pause buttons.
     pub timeline_color: String,
     pub button_color: String,
+    /// Extra look settings of the vinyl (turntable) window mode.
+    pub vinyl: VinylLook,
+}
+
+/// Vinyl mode: background and record options (text style is in `modes.vinyl`; colours and fonts are shared).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VinylLook {
+    /// "album" (tinted by the cover) | "follow" (the floating player's own background settings) | "cover_blur" | "black"
+    pub background: String,
+    /// How strongly the cover colour tints the "album" background, 0..1.
+    pub tint_strength: f32,
+    /// Seconds per turn of the record (3..40). Higher = slower.
+    pub spin_seconds: f32,
+    /// Visibility of the groove lines and rim over the cover, 0..1.
+    pub groove_strength: f32,
+    /// Size of the record relative to the window, 0.7..1.3.
+    pub disc_size: f32,
+    /// Light reflection on the record.
+    pub sheen: bool,
+    /// Turntable arm (it still moves with the song when shown).
+    pub show_needle: bool,
+}
+
+impl Default for VinylLook {
+    fn default() -> Self {
+        Self { background: "album".into(), tint_strength: 0.38, spin_seconds: 9.0, groove_strength: 1.0, disc_size: 1.0, sheen: true, show_needle: true }
+    }
+}
+
+impl VinylLook {
+    fn sanitize(&mut self, d: &VinylLook) {
+        self.background = one_of(&self.background, &["album", "follow", "cover_blur", "black"], &d.background);
+        self.tint_strength = clamp(self.tint_strength, 0.0, 1.0, d.tint_strength);
+        self.spin_seconds = clamp(self.spin_seconds, 3.0, 40.0, d.spin_seconds);
+        self.groove_strength = clamp(self.groove_strength, 0.0, 1.0, d.groove_strength);
+        self.disc_size = clamp(self.disc_size, 0.7, 1.3, d.disc_size);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,11 +116,12 @@ pub struct ModeStyles {
     pub compact: ModeStyle,
     pub lyrics: ModeStyle,
     pub full: ModeStyle,
+    pub vinyl: ModeStyle,
 }
 
 impl Default for ModeStyles {
     fn default() -> Self {
-        Self { compact: ModeStyle::new(15.0), lyrics: ModeStyle::new(24.0), full: ModeStyle::new(20.0) }
+        Self { compact: ModeStyle::new(15.0), lyrics: ModeStyle::new(24.0), full: ModeStyle::new(20.0), vinyl: ModeStyle { align: "left".into(), ..ModeStyle::new(26.0) } }
     }
 }
 
@@ -90,7 +129,7 @@ impl ModeStyles {
     /// Build per-mode styles from the single set of values older versions stored.
     fn from_legacy(a: &Appearance) -> Self {
         let mk = |k: f32| ModeStyle { font_size: (a.font_size * k).clamp(10.0, 72.0), font_weight: a.font_weight, line_spacing: a.line_spacing, align: a.align.clone() };
-        Self { compact: mk(0.6), lyrics: mk(1.0), full: mk(0.8) }
+        Self { compact: mk(0.6), lyrics: mk(1.0), full: mk(0.8), vinyl: ModeStyle { align: "left".into(), ..mk(1.1) } }
     }
 }
 
@@ -153,6 +192,7 @@ impl Default for Appearance {
             highlight: 0.7,
             timeline_color: "#7c8cff".into(),
             button_color: "#7c8cff".into(),
+            vinyl: VinylLook::default(),
         }
     }
 }
@@ -374,6 +414,8 @@ impl Settings {
         a.modes.compact.sanitize(&dm.compact);
         a.modes.lyrics.sanitize(&dm.lyrics);
         a.modes.full.sanitize(&dm.full);
+        a.modes.vinyl.sanitize(&dm.vinyl);
+        a.vinyl.sanitize(&VinylLook::default());
 
         let md = MainAppearance::default();
         let m = &mut self.main;
@@ -549,6 +591,17 @@ mod tests {
         fs::write(&p, "{not json").unwrap();
         assert_eq!(Settings::load(&p), Settings::default());
         assert!(dir.path().join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn vinyl_look_defaults_and_clamps() {
+        let mut s: Settings = serde_json::from_str(r#"{"appearance":{"modes":{},"vinyl":{"background":"evil","spin_seconds":0.1,"disc_size":9,"sheen":false}}}"#).unwrap();
+        s.sanitize();
+        assert_eq!(s.appearance.vinyl.background, "album");
+        assert_eq!(s.appearance.vinyl.spin_seconds, 3.0);
+        assert_eq!(s.appearance.vinyl.disc_size, 1.3);
+        assert!(!s.appearance.vinyl.sheen && s.appearance.vinyl.show_needle);
+        assert_eq!(s.appearance.modes.vinyl.align, "left");
     }
 
     #[test]

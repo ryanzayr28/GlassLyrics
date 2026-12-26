@@ -1,7 +1,8 @@
-import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver } from './common.js';
+import { invoke, invokeWhenReady, listen, applyAppearance, PlayerClock, startClockSync, fmtTime, createDriver, windowFit } from './common.js';
 import { LyricsView, creditNode, fitSingleLine } from './lyricsview.js';
 import { TopoBackground, paletteOf } from './topo.js';
 import { setIcon } from './icons.js';
+import { Vinyl, vinylNode } from './vinyl.js';
 
 const $ = (id) => document.getElementById(id);
 const MODES = ['compact', 'lyrics', 'full', 'vinyl'];
@@ -79,7 +80,8 @@ function setMode(mode) {
   else { $('head').after($('lv')); view.setLayout('list'); }
   view.tick(clock.now(), true);
   driver.kick();
-  if (mode === 'vinyl') { layoutVinyl(); syncVinylTint(); } else if (isFs) invoke('float_fullscreen', { on: false }).then((v) => { isFs = v; }).catch(() => {});
+  if (mode === 'vinyl') { vinyl.layout(); vinyl.syncTint(lastArtwork); } else if (isFs) leaveFs();
+  lastFit = 0; applyFit();
   requestAnimationFrame(() => { fitTitle(); reportHitRegions(); fitSingleLine(view); });
 }
 
@@ -94,10 +96,9 @@ function paintTrack(track, artwork) {
   $('artbg').style.backgroundImage = artwork ? `url("${artwork}")` : '';
   $('artbg').classList.toggle('on', !!artwork);
   lastArtwork = artwork || null;
-  $('v-cover').style.backgroundImage = artwork ? `url("${artwork}")` : '';
   syncTopo();
   syncPalette();
-  syncVinylTint();
+  vinyl.setCover(artwork || null);
   fitTitle();
 }
 
@@ -107,78 +108,28 @@ function paintCredit(u) {
   $('creditline').replaceChildren(...(c ? [creditNode(c, 'lv-credit inline')] : []));
 }
 
-// ---- vinyl mode: picture-disc turntable. The disc turns while playing; the needle follows the song position. ----
+// ---- vinyl mode (see vinyl.js) ----
 let isFs = false;
-let vTint = null, vTintSrc;
-async function syncVinylTint() {
-  if (!document.body.classList.contains('mode-vinyl')) return;
-  const src = lastArtwork;
-  if (src === vTintSrc) return;
-  vTintSrc = src;
-  const p = src ? await paletteOf(src) : null;
-  if (vTintSrc !== src) return;
-  vTint = p && p[0] ? `rgb(${p[0].map(Math.round).join(',')})` : null;
-  if (vTint) document.body.style.setProperty('--vtint', vTint); else document.body.style.removeProperty('--vtint');
-}
-const V = { R: 1, d: 1, L: 1, sign: 1, phi: 0, rOut: 0.95, rIn: 0.38, rRest: 1.22, ready: false };
-/** Places the disc, the arm and the text panel for the current window size (a wide window puts the disc on the left, a narrow one on top). */
-function layoutVinyl() {
-  if (!document.body.classList.contains('mode-vinyl')) return;
-  const W = $('frame').clientWidth, H = $('frame').clientHeight;
-  if (!W || !H) return;
-  const b = document.body.style, set = (k, v) => b.setProperty(k, typeof v === 'number' ? `${v.toFixed(1)}px` : v);
-  let D, cx, cy, px, py;
-  const wide = W / H >= 1.15;
-  if (wide) {
-    D = Math.min(1.18 * H, 0.78 * W);
-    cx = 0.12 * D; cy = H / 2;
-  } else {
-    D = Math.min(0.9 * W, 0.55 * H);
-    cx = W / 2; cy = 0.04 * H + D / 2;
-  }
-  const R = D / 2;
-  px = cx + 1.0 * R; py = cy - 0.62 * R;
-  const L = 1.0 * R;
-  Object.assign(V, { R, L, d: Math.hypot(cx - px, cy - py), phi: Math.atan2(cy - py, cx - px), ready: true });
-  // Of the two ways the arm can reach the record, use the one whose needle lies lower on the disc.
-  V.sign = Math.sin(V.phi + 0.5) > Math.sin(V.phi - 0.5) ? 1 : -1;
-  set('--D', D); set('--R', R); set('--cx', cx); set('--cy', cy); set('--px', px); set('--py', py); set('--L', L);
-  if (wide) {
-    const left = Math.max(cx + R, px + 0.2 * R) + 0.04 * W;
-    set('--vpl', left); set('--vpt', '0px'); set('--vpr', `${Math.round(0.05 * W)}px`); set('--vpb', '0px');
-  } else {
-    set('--vpl', `${Math.round(0.07 * W)}px`); set('--vpt', cy + R + 0.025 * H); set('--vpr', `${Math.round(0.07 * W)}px`); set('--vpb', `${Math.round(0.03 * H)}px`);
-  }
-  set('--vz', String(Math.min(2.2, Math.max(1, Math.min(W, H * 1.3) / 640))));
-  lastArm = NaN;
-  paintVinyl();
-}
-let lastArm = NaN;
-/** Arm angle for a needle radius (as a fraction of the disc radius), from the law of cosines in the pivot–centre–needle triangle. */
-function armAngle(rn) {
-  const L = 1, d = V.d / V.R;
-  const c = Math.min(1, Math.max(-1, (L * L + d * d - rn * rn) / (2 * L * d)));
-  return ((V.phi + V.sign * Math.acos(c)) * 180) / Math.PI;
-}
-function paintVinyl() {
-  if (!V.ready || !document.body.classList.contains('mode-vinyl')) return;
-  $('v-disc').classList.toggle('playing', clock.playing);
-  const onRecord = clock.loaded && clock.duration > 0;
-  const p = onRecord ? Math.min(1, Math.max(0, clock.now() / clock.duration)) : 0;
-  const ang = armAngle(onRecord ? V.rOut - p * (V.rOut - V.rIn) : V.rRest);
-  if (Math.abs(ang - lastArm) < 0.03) return;
-  const jump = !(Math.abs(ang - lastArm) < 4); // lifting onto the record, a seek, or the first paint: glide
-  lastArm = ang;
-  const arm = $('v-arm');
-  arm.classList.toggle('moving', jump);
-  arm.style.setProperty('--ang', `${ang.toFixed(2)}deg`);
-}
-new ResizeObserver(() => layoutVinyl()).observe($('frame'));
+$('frame').querySelector('.drag').after(vinylNode());
+const vinyl = new Vinyl(document.body, $('frame'), clock, () => (settings ? settings.appearance.vinyl : null));
+const leaveFs = () => invoke('float_fullscreen', { on: false }).then((v) => { isFs = v; }).catch(() => {});
 $('btn-fs').onclick = () => invoke('float_fullscreen', {}).then((v) => { isFs = v; }).catch(() => {});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isFs) invoke('float_fullscreen', { on: false }).then((v) => { isFs = v; }).catch(() => {}); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isFs) leaveFs(); });
+
+// ---- lyric size follows the window size (Lyrics, Full and Vinyl modes), so lines are not cut when the window is small ----
+let lastFit = 0;
+function applyFit() {
+  const mode = settings ? settings.window.mode : 'lyrics';
+  const f = windowFit(mode, $('frame').clientWidth, $('frame').clientHeight);
+  if (Math.abs(f - lastFit) < 0.01) return;
+  lastFit = f;
+  document.body.style.setProperty('--wfit', f.toFixed(3));
+  view.tick(clock.now(), true);
+}
+new ResizeObserver(() => requestAnimationFrame(applyFit)).observe($('frame'));
 
 function paintProgress() {
-  paintVinyl();
+  vinyl.paint();
   document.documentElement.dataset.playing = clock.playing ? '1' : '0'; // pauses the topography drift while paused
   const pos = clock.now();
   const dur = clock.duration;
@@ -223,6 +174,7 @@ async function init() {
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
     settings = s;
     applyAppearance(s, 'float', palette);
+    vinyl.layout();
     syncTopo();
     syncPalette();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }

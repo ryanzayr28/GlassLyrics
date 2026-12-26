@@ -17,9 +17,10 @@ The lyrics behaviour (word-by-word highlighting, backing vocals, duet sides, ins
 - Confidence-scored matching: a wrong recording (live, remix, different length, different artist) is never shown silently; you are asked to choose
 - Synchronization driven by the audio player's position (line and word level when the lyrics contain word timing)
 - Floating always-on-top, frameless, resizable, transparent player with compact / lyrics / full modes, optional click-through, global show/hide and window-mode shortcuts (Ctrl+Alt+L, Ctrl+Alt+M)
-- **Vinyl mode** (fourth window mode, Ctrl+Alt+M cycles modes): a turntable whose record is the album cover as a picture disc with grooves. The disc turns while playing and the tonearm moves across the record with the song position. Lyrics, timeline and buttons sit beside it; the ⤢ button goes full screen (Esc leaves). The turntable is drawn from scratch in CSS, inspired by Brio's layout.
+- **Vinyl mode** (fourth window mode; own Appearance section: background, tint, record size, spin speed, grooves, reflection, tonearm, text style, Ctrl+Alt+M cycles modes): a turntable whose record is the album cover as a picture disc with grooves. The disc turns while playing and the tonearm moves across the record with the song position. Lyrics, timeline and buttons sit beside it; the ⤢ button goes full screen (Esc leaves). The turntable is drawn from scratch in CSS, inspired by Brio's layout.
 - Four lyric styles (Appearance → Lyric style): **Rise & glow**, **Shimmer sweep**, **Word lift**, **Plain sweep**. Word lift and Plain sweep use real word timing when a song has it and estimate it from the line otherwise.
 - Cover art is read from the audio file's tags, or from the other app when following Spotify/browsers, and feeds the artwork background.
+- Lyric text size follows the window size in Lyrics, Full and Vinyl modes (so lines are not cut in a small window)
 - Appearance customisation with live preview: font, size, weight, colours, opacity, blur, border, corner radius, spacing, alignment, animation, artwork background, dark/light themes
 - System tray, minimize to tray, start with Windows, launch minimized, single instance
 - Scroll the floating lyrics with the mouse wheel or touchpad; a small "Now playing" button jumps back to the current line

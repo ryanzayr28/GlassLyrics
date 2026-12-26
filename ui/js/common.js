@@ -44,6 +44,15 @@ export const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Ma
 /** Move a colour towards black (t > 0) or white (t < 0). */
 export const shade = (c, t) => (t >= 0 ? c.map((v) => v * (1 - t)) : c.map((v) => v + (255 - v) * -t));
 
+/** Window size the text sizes in Appearance refer to (logical px). */
+const FIT_REF = { lyrics: [460, 260], full: [520, 580], vinyl: [980, 600] };
+/** Lyric text scales with the window so lines are not cut when it is small and use the room when it is big. */
+export function windowFit(mode, W, H) {
+  const r = FIT_REF[mode];
+  if (!r || !W || !H) return 1;
+  return Math.min(3, Math.max(0.55, Math.min(W / r[0], (H / r[1]) * 1.25)));
+}
+
 /** Everything the floating player's look is made of, as CSS variables + data attributes. Used for the real player
  *  window and for the scaled-down preview in the main window, so the two can never disagree.
  *  `palette` = up to 3 [r,g,b] colours taken from the album cover (used by the "album" gradient). */
@@ -65,9 +74,10 @@ export function floatLook(s, mode, palette) {
       '--bg-alpha': String(a.bg_opacity), '--blur': `${a.blur}px`, '--border-alpha': String(a.border_opacity), '--radius': `${a.corner_radius}px`,
       '--win-opacity': String(s.window.opacity),
       '--tl': a.timeline_color || '#7c8cff', '--btn': a.button_color || '#7c8cff', '--dim': String(a.inactive_opacity ?? 0.4), '--dblur': `${a.inactive_blur ?? 0}px`, '--hl': String(a.highlight ?? 0.7),
+      '--spin': `${(a.vinyl || {}).spin_seconds || 9}s`, '--gs': String((a.vinyl || {}).groove_strength ?? 1), '--vts': String((a.vinyl || {}).tint_strength ?? 0.38),
       '--g1': rgba(g1, a.bg_opacity), '--g2': rgba(g2, a.bg_opacity), '--g-angle': `${a.gradient_angle}deg`,
     },
-    attrs: { theme: a.theme, anim: a.animation, lstyle: a.lyric_style, artbg: a.artwork_background ? '1' : '0', artstyle: a.artwork_style || 'blur', bg: a.bg_mode || 'solid', bd: s.window.backdrop || 'css' },
+    attrs: { theme: a.theme, anim: a.animation, lstyle: a.lyric_style, artbg: a.artwork_background ? '1' : '0', artstyle: a.artwork_style || 'blur', bg: a.bg_mode || 'solid', bd: s.window.backdrop || 'css', vbg: (a.vinyl || {}).background || 'album', vsheen: (a.vinyl || {}).sheen === false ? '0' : '1', vneedle: (a.vinyl || {}).show_needle === false ? '0' : '1' },
   };
 }
 

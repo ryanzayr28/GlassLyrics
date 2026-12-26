@@ -2,6 +2,7 @@ import { lyricsCfg, invoke, invokeWhenReady, listen, dialog, el, fmtTime, applyA
 import { LyricsView, fitSingleLine } from './lyricsview.js';
 import { paletteOf } from './topo.js';
 import { setIcon } from './icons.js';
+import { Vinyl, vinylNode } from './vinyl.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
 const page = document.getElementById('page');
@@ -241,8 +242,8 @@ function pageProviders() {
 }
 
 // ---------- Appearance ----------
-const PV = { compact: [420, 120, 1], lyrics: [460, 260, 1], full: [520, 580, 0.72] }; // window size (logical px) and preview scale
-const MODE_LABEL = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player' };
+const PV = { compact: [420, 120, 1], lyrics: [460, 260, 1], full: [520, 580, 0.72], vinyl: [980, 600, 0.5] }; // window size (logical px) and preview scale
+const MODE_LABEL = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player', vinyl: 'Vinyl' };
 let ppMode = null;      // which player mode the Appearance page edits and previews (null = the one the player is in)
 let appTab = 'player';  // 'player' | 'main'
 
@@ -264,7 +265,8 @@ function floatPreview(mode, onLook) {
   view.setUpdate(demoLyrics());
   view.onLine = () => fitSingleLine(view);
   const t0 = performance.now();
-  const driver = createDriver(view, { playing: true, now: () => 2000 + ((performance.now() - t0) % 9000) });
+  let vin = null;
+  const driver = createDriver(view, { playing: true, now: () => 2000 + ((performance.now() - t0) % 9000) }, { extra: () => vin && vin.paint(), extraMs: mode === 'vinyl' ? 250 : 0 });
   driver.kick();
   const art = el('div', { class: 'art', text: artwork ? '' : '♪' });
   if (artwork) art.style.backgroundImage = `url("${artwork}")`;
@@ -274,7 +276,7 @@ function floatPreview(mode, onLook) {
   const head = el('div', { class: 'head' }, art, info);
   const body = el('div', { class: 'body' }, head);
   if (mode === 'compact') info.append(lv); else body.append(lv);
-  if (mode === 'full') {
+  if (mode === 'full' || mode === 'vinyl') {
     body.append(el('div', { class: 'controls-row' },
       el('div', { class: 'bar' }, el('i', { style: 'width:38%' })),
       el('div', { class: 'times' }, el('span', { text: '1:12' }), el('span', { text: '3:08' })),
@@ -283,10 +285,15 @@ function floatPreview(mode, onLook) {
   const mini = el('div', { class: 'mini' }, ...[['tool', 'skip-back'], ['tool play', 'pause'], ['tool', 'skip-forward']].map(([c, i]) => { const b = el('button', { class: c }); setIcon(b, i); return b; }));
   const miInfo = el('div', { class: 'mini-info' }, el('span', { class: 'mi-run' }, el('b', { text: track ? track.title : 'Song title' }), el('span', { text: ` · ${track ? track.artist || 'Artist' : 'Artist'}` })));
   const pv = el('div', { class: `float pv mode-${mode}`, style: `width:${w}px;height:${h}px;transform:scale(${k})` },
-    el('div', { class: 'frame' }, artbg, mini, miInfo, body));
+    el('div', { class: 'frame' }, artbg, ...(mode === 'vinyl' ? [vinylNode()] : []), mini, miInfo, body));
   const holder = el('div', { class: 'pv-holder', style: `width:${Math.round(w * k)}px;height:${Math.round(h * k)}px` }, pv);
   let palette = null;
-  const look = () => paintLook(pv, floatLook(settings, mode, palette));
+  const look = () => { paintLook(pv, floatLook(settings, mode, palette)); if (vin) vin.layout(); };
+  if (mode === 'vinyl') {
+    const vclock = { playing: true, loaded: true, duration: 200000, now: () => 20000 + ((performance.now() - t0) * 4) % 160000 }; // the needle visibly travels
+    vin = new Vinyl(pv, pv.querySelector('.frame'), vclock, () => settings.appearance.vinyl);
+    vin.setCover(artwork || null);
+  }
   look();
   if (artwork) paletteOf(artwork).then((p) => { palette = p; look(); });
   return { node: el('div', { class: 'pv-stage' }, holder), look, dispose: () => driver.destroy(), restyle: () => { view.restyle(); driver.kick(); } };
@@ -333,7 +340,7 @@ function mainAppearance() {
 
 function playerAppearance() {
   const a = settings.appearance;
-  if (!ppMode) ppMode = MODE_LABEL[settings.window.mode] ? settings.window.mode : 'lyrics'; // vinyl has no text-style preview
+  if (!ppMode) ppMode = settings.window.mode;
   const mode = ppMode;
   const pv = floatPreview(mode);
   pageCtl = { look: pv.look, restyle: pv.restyle, dispose: pv.dispose };
@@ -342,6 +349,8 @@ function playerAppearance() {
   const ms = a.modes[mode];
   const MS = (k) => () => ms[k];
   const SMs = (k) => (v) => change((s) => { s.appearance.modes[mode][k] = v; });
+  const av = a.vinyl;
+  const SV = (k) => (v) => change((s) => { s.appearance.vinyl[k] = v; });
   const grad = { from: a.gradient_from, to: a.gradient_to, angle: a.gradient_angle };
   const keyOf = { from: 'gradient_from', to: 'gradient_to', angle: 'gradient_angle' };
   return [
@@ -363,6 +372,15 @@ function playerAppearance() {
         color('Active lyric color', A('active_color'), S('active_color')),
         color('Timeline color', A('timeline_color'), S('timeline_color')),
         color('Play / pause button color', A('button_color'), S('button_color')))),
+    ...(mode === 'vinyl' ? [card('Vinyl record and background',
+      select('Background', [['album', 'Tinted by the album colors'], ['follow', 'Same as the other modes (Background card below)'], ['cover_blur', 'Blurred album cover'], ['black', 'Black']], () => av.background, (v) => { SV('background')(v); show('Appearance'); }),
+      ...(av.background === 'album' ? [slider('Album tint strength', 0, 1, 0.02, () => av.tint_strength, SV('tint_strength'))] : []),
+      slider('Record size', 0.7, 1.3, 0.05, () => av.disc_size, SV('disc_size')),
+      slider('Seconds per turn', 3, 40, 1, () => av.spin_seconds, SV('spin_seconds'), ' s'),
+      slider('Groove lines', 0, 1, 0.05, () => av.groove_strength, SV('groove_strength')),
+      toggle('Light reflection on the record', null, () => av.sheen, SV('sheen')),
+      toggle('Tonearm', 'The needle still follows the song when shown.', () => av.show_needle, SV('show_needle')),
+      el('div', { class: 'muted', text: 'Font, colors, lyric style, highlight and timeline colors are shared with the other modes; text size, weight and spacing for this mode are in the Text card. Text also grows and shrinks with the window.' }))] : []),
     card('Background',
       select('Background', [['solid', 'Solid glass'], ['custom_gradient', 'Custom gradient'], ['album_gradient', 'Gradient from the album colors']], A('bg_mode'), (v) => { S('bg_mode')(v); show('Appearance'); }),
       ...(a.bg_mode === 'custom_gradient' ? gradientRows((k) => grad[k], (k, v) => S(keyOf[k])(v)) : []),
