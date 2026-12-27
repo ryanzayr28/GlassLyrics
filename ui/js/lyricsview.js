@@ -4,6 +4,15 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 /** Blur steps per distance (in units of the falloff-blur setting), as in Brio: 0, 1, 1, 1.7, 2.4. */
 const FALL = [0, 1, 1, 1.7, 2.4];
 /** Styles that animate word by word. */
+/** Words become spans; the space after a word is a plain text node beside it, so long lines can wrap between words. */
+function appendWords(parent, words, cls, exact) {
+  words.forEach((w, i) => {
+    const m = /^(.*?)(\s*)$/s.exec(w.text);
+    parent.append(el('span', { class: cls, text: m[1] }));
+    if (m[2]) parent.append(document.createTextNode(' '));
+    else if (!exact && i < words.length - 1) parent.append(document.createTextNode(' '));
+  });
+}
 const WORDY = new Set(['word_lift', 'plain_sweep', 'rise_word']);
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
 
@@ -154,7 +163,7 @@ export class LyricsView {
         row.classList.add('has-words');
         // TTML carries its own spaces (syllables of one word must stay glued); other sources get a space between words.
         const exact = l.provider === 'local-ttml';
-        ln.words.forEach((w, i) => row.append(el('span', { class: 'lv-word', text: w.text + (!exact && i < ln.words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
+        appendWords(row, ln.words, 'lv-word', exact);
       } else {
         row.append(ln.text || '♪');
       }
@@ -163,7 +172,7 @@ export class LyricsView {
         if (wantWords && ln.background_words && ln.background_words.length) {
           bg.classList.add('has-words');
           const exact = l.provider === 'local-ttml';
-          ln.background_words.forEach((w, i) => bg.append(el('span', { class: 'lv-bgw', text: w.text + (!exact && i < ln.background_words.length - 1 && !/\s$/.test(w.text) ? ' ' : '') })));
+          appendWords(bg, ln.background_words, 'lv-bgw', exact);
         } else bg.textContent = ln.background;
         row.append(bg);
       }
