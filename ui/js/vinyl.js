@@ -8,7 +8,7 @@ export function vinylNode() {
   d.className = 'vinyl';
   d.setAttribute('aria-hidden', 'true');
   d.innerHTML = '<div class="v-disc"><div class="v-spin"><div class="v-cover"></div><div class="v-grooves"></div></div><div class="v-sheen"></div><div class="v-hole"></div></div>' +
-    '<div class="v-plinth"></div><div class="v-arm"><div class="v-bar"></div><div class="v-cw"></div><div class="v-head"></div></div><div class="v-pivot"></div>';
+    '<div class="v-plinth"></div><div class="v-arm"><div class="v-bar"></div><div class="v-cw"></div><div class="v-head"><i class="v-cart"></i><i class="v-lift"></i><i class="v-stylus"></i></div></div><div class="v-pivot"></div>';
   return d;
 }
 
