@@ -56,6 +56,13 @@ pub fn parse_v1(v: &Value) -> Option<Lyrics> {
                 }
             }
         }
+        // Some responses carry no whitespace inside the word texts; rebuild the gaps so words don't run together.
+        if words.len() > 1 && !words.iter().any(|w| w.text.starts_with(char::is_whitespace) || w.text.ends_with(char::is_whitespace)) {
+            let n = words.len();
+            for w in words.iter_mut().take(n - 1) {
+                w.text.push(' ');
+            }
+        }
         if words.iter().any(|w| w.end_ms > w.start_ms) {
             any_word = true;
         } else {
@@ -188,6 +195,15 @@ mod tests {
         assert_eq!(l.lines[0].words[0].text, "He ");
         assert!(l.lines[1].words.is_empty());
         assert_eq!(l.meta.duration_secs, Some(220.42));
+    }
+
+    #[test]
+    fn words_without_spaces_get_gaps() {
+        let v = json!({"title": "S", "artist": "A", "syncType": "word", "lines": [{"start": 0, "end": 900, "text": "Oh I just", "words": [
+            {"text": "Oh", "start": 0, "end": 300}, {"text": "I", "start": 300, "end": 500}, {"text": "just", "start": 500, "end": 900}]}]});
+        let l = parse_v1(&v).unwrap();
+        let joined: String = l.lines[0].words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(joined, "Oh I just");
     }
 
     #[test]
