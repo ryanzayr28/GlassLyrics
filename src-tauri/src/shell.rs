@@ -180,6 +180,7 @@ pub fn restore_float_geometry(app: &AppHandle) {
         }
     }
     let _ = w.set_always_on_top(s.always_on_top);
+    let _ = w.set_skip_taskbar(!s.show_in_taskbar);
     let _ = w.set_ignore_cursor_events(s.click_through);
 }
 
@@ -313,6 +314,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 pub fn apply_settings(app: &AppHandle, prev: &Settings, new: &Settings) {
     if let Some(f) = app.get_webview_window("float") {
         let _ = f.set_always_on_top(new.window.always_on_top);
+        let _ = f.set_skip_taskbar(!new.window.show_in_taskbar);
         CT_STATE.store(0, Ordering::Relaxed);
         let _ = f.set_ignore_cursor_events(new.window.click_through);
         if prev.window.mode != new.window.mode {

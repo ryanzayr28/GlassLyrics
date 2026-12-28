@@ -387,7 +387,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .float.mode-vinyl[data-vbg="album"] .float-art-bg, .float.mode-vinyl[data-vbg="black"] .float-art-bg { display: none; }
 .float.mode-vinyl[data-vneedle="0"] .v-arm, .float.mode-vinyl[data-vneedle="0"] .v-plinth, .float.mode-vinyl[data-vneedle="0"] .v-pivot { display: none; }
 .float.mode-vinyl[data-vsheen="0"] .v-sheen { display: none; }
-.v-disc { position: absolute; left: calc(var(--cx) - var(--R)); top: calc(var(--cy) - var(--R)); width: var(--D); height: var(--D); border-radius: 50%; background: #0b0b0c; box-shadow: 0 calc(var(--D) * .02) calc(var(--D) * .08) rgba(0, 0, 0, .6); }
+.v-disc { position: absolute; left: calc(var(--cx) - var(--R)); top: calc(var(--cy) - var(--R)); width: var(--D); height: var(--D); border-radius: 50%; background: #0b0b0c; box-shadow: calc(var(--D) * .012) calc(var(--D) * .03) calc(var(--D) * .05) rgba(0, 0, 0, .55), calc(var(--D) * .03) calc(var(--D) * .075) calc(var(--D) * .16) rgba(0, 0, 0, .5), 0 0 0 calc(var(--D) * .004) rgba(255, 255, 255, .06); }
 .v-spin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; will-change: transform; animation: v-rot var(--spin, 9s) linear infinite; animation-play-state: paused; }
 .v-disc.playing .v-spin { animation-play-state: running; }
 @keyframes v-rot { to { transform: rotate(360deg); } }

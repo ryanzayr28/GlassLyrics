@@ -201,6 +201,8 @@ impl Default for Appearance {
 #[serde(default)]
 pub struct WindowSettings {
     pub always_on_top: bool,
+    /// Show the floating player as its own window in the taskbar and Alt+Tab.
+    pub show_in_taskbar: bool,
     pub click_through: bool,
     pub opacity: f32,
     pub x: Option<i32>,
@@ -274,7 +276,7 @@ impl ModeSizes {
 
 impl Default for WindowSettings {
     fn default() -> Self {
-        Self { always_on_top: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false, sizes: ModeSizes::default(), positions: ModePositions::default() }
+        Self { always_on_top: true, show_in_taskbar: true, click_through: false, opacity: 1.0, x: None, y: None, width: 460, height: 260, mode: "lyrics".into(), backdrop: "css".into(), visible: false, sizes: ModeSizes::default(), positions: ModePositions::default() }
     }
 }
 
