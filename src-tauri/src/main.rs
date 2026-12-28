@@ -140,6 +140,7 @@ fn main() {
             commands::player_volume,
             commands::player_state,
             commands::get_current_track,
+            commands::next_up,
             commands::get_lyrics_state,
             commands::lyrics_search,
             commands::lyrics_select,

@@ -213,6 +213,23 @@ pub fn get_current_track(st: State<AppState>) -> CurrentTrack {
     CurrentTrack { track: st.track.lock().unwrap().clone(), artwork: st.artwork.lock().unwrap().clone(), queue_len: q.items.len(), queue_index: q.index }
 }
 
+#[derive(Serialize)]
+pub struct NextUp {
+    title: String,
+    artist: String,
+}
+
+/// The next song in the built-in player's queue (nothing when following another app, whose queue Windows does not share).
+#[tauri::command]
+pub fn next_up(st: State<AppState>) -> Option<NextUp> {
+    let path = {
+        let q = st.queue.lock().unwrap();
+        q.items.get(q.index? + 1)?.clone()
+    };
+    let info = library::read_track(&path).ok()?;
+    Some(NextUp { title: info.title, artist: info.artist })
+}
+
 // ---------- lyrics ----------
 
 #[tauri::command]

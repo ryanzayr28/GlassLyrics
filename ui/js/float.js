@@ -85,7 +85,16 @@ function setMode(mode) {
   requestAnimationFrame(() => { fitTitle(); reportHitRegions(); fitSingleLine(view); });
 }
 
+let nextUp = null;
+function loadNextUp() {
+  invoke('next_up').then((n) => {
+    nextUp = n || null;
+    $('upnext').textContent = n ? `Up next: ${n.title}${n.artist ? ` — ${n.artist}` : ''}` : '';
+    $('upnext').classList.remove('on');
+  }).catch(() => { nextUp = null; });
+}
 function paintTrack(track, artwork) {
+  loadNextUp();
   $('t').textContent = track ? track.title : 'Nothing playing';
   $('mi-t').textContent = track ? track.title : '';
   $('mi-a').textContent = track && track.artist ? ` · ${track.artist}` : '';
@@ -147,6 +156,7 @@ function paintProgress() {
   $('cur').textContent = fmtTime(pos);
   $('dur').textContent = fmtTime(dur);
   $('fill').style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : '0%';
+  $('upnext').classList.toggle('on', !!(nextUp && dur && dur - pos < 20000 && dur - pos > 0));
   const pi = clock.playing ? 'pause' : 'play';
   setIcon($('play'), pi);
   setIcon($('mini-play'), pi);

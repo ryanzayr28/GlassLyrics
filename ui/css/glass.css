@@ -473,3 +473,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
   50%  { transform: translateY(-.085em); color: var(--active); text-shadow: 0 0 calc(10px + 26px * var(--hl)) color-mix(in srgb, var(--accent) calc(35% + 50% * var(--hl)), transparent), 0 0 calc(4px + 8px * var(--hl)) rgba(255, 255, 255, calc(.15 + .3 * var(--hl))); }
   100% { transform: translateY(-.04em); color: var(--active); text-shadow: 0 0 calc(10px + 26px * var(--hl)) color-mix(in srgb, var(--accent) calc(35% + 50% * var(--hl)), transparent), 0 0 calc(4px + 8px * var(--hl)) rgba(255, 255, 255, calc(.15 + .3 * var(--hl))); }
 }
+
+/* "Up next" line: shown in the last 20 seconds of a song in the built-in player (full and vinyl modes) */
+.upnext { display: none; margin-top: 4px; font-size: .78em; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .6s; }
+.mode-full .upnext.on, .mode-vinyl .upnext.on { display: block; opacity: .9; }
