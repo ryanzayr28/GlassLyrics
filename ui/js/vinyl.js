@@ -2,6 +2,38 @@
 // Used by the floating player and by the live preview on the Appearance page, so both draw exactly the same thing.
 import { paletteOf } from './topo.js';
 
+/** Enlarge a cover to disc size with high-quality resampling and a gentle unsharp mask. Returns a data URL, or null on failure. */
+async function crisp(url, size = 1000) {
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const n = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!n || n >= size) return null; // already large enough
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingQuality = 'high';
+    const sx = (img.naturalWidth - n) / 2, sy = (img.naturalHeight - n) / 2;
+    cx.drawImage(img, sx, sy, n, n, 0, 0, size, size);
+    const d = cx.getImageData(0, 0, size, size), a = d.data, src = new Uint8ClampedArray(a);
+    const k = Math.min(0.9, 0.35 + (size / n - 1) * 0.12); // more enlargement -> a little more sharpening
+    const w = size * 4;
+    for (let y = 1; y < size - 1; y++) {
+      for (let x = 1; x < size - 1; x++) {
+        const i = y * w + x * 4;
+        for (let c = 0; c < 3; c++) {
+          const j = i + c;
+          const blur = (src[j - 4] + src[j + 4] + src[j - w] + src[j + w] + 4 * src[j]) / 8;
+          a[j] = src[j] + k * (src[j] - blur) * 2;
+        }
+      }
+    }
+    cx.putImageData(d, 0, 0);
+    return cv.toDataURL('image/jpeg', 0.93);
+  } catch { return null; }
+}
+
 /** The turntable markup (disc, plinth, arm). The geometry is set from script as px custom properties on the host. */
 export function vinylNode() {
   const d = document.createElement('div');
@@ -25,7 +57,14 @@ export class Vinyl {
   }
   get active() { return this.host.classList.contains('mode-vinyl'); }
 
-  setCover(url) { this.q('.v-cover').style.backgroundImage = url ? `url("${url}")` : ''; this.syncTint(url); }
+  setCover(url) {
+    const el = this.q('.v-cover');
+    this.coverSrc = url;
+    el.style.backgroundImage = url ? `url("${url}")` : '';
+    this.syncTint(url);
+    // Players hand over small thumbnails; draw a smoothly enlarged, lightly sharpened copy once per cover (not per frame).
+    if (url) crisp(url).then((c) => { if (c && this.coverSrc === url) el.style.backgroundImage = `url("${c}")`; });
+  }
 
   async syncTint(url) {
     if (!this.active) return;

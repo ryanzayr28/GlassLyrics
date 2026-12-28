@@ -394,22 +394,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .v-cover { position: absolute; inset: 0; background: #1d1b1c center / cover no-repeat; }
 /* record grooves over the cover: fine concentric lines, a few darker gaps between tracks, the smooth run-out near the centre and the black rim */
 .v-grooves { position: absolute; inset: 0; border-radius: 50%; background:
-  /* lead-in rim and the smooth black edge */
-  radial-gradient(circle closest-side, transparent 0 92.5%, rgba(0, 0, 0, .55) 94%, rgba(0, 0, 0, .92) 95.4%, #050505 97%, #0c0c0d 98.2%, #000 100%),
-  /* label-side run-out: smooth ring, locked groove and the step up to the label area */
-  radial-gradient(circle closest-side, transparent 0 12.6%, rgba(0, 0, 0, .86) 13.4% 16.6%, rgba(255, 255, 255, .07) 16.9%, transparent 17.5%),
-  /* dark gaps between the songs: a smooth band, with a bright edge on both sides like a real cut */
-  radial-gradient(circle closest-side, transparent 0 37.6%, rgba(255, 255, 255, .06) 37.9%, rgba(0, 0, 0, .74) 38.6% 40.2%, rgba(255, 255, 255, .06) 40.9%, transparent 41.3% 58.7%, rgba(255, 255, 255, .06) 59%, rgba(0, 0, 0, .7) 59.6% 61%, rgba(255, 255, 255, .06) 61.6%, transparent 62% 77.6%, rgba(255, 255, 255, .06) 78%, rgba(0, 0, 0, .72) 78.6% 80.1%, rgba(255, 255, 255, .06) 80.7%, transparent 81.1%),
-  /* microgrooves: three lines of different pitch so they never settle into a flat pattern */
-  repeating-radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 0 calc(var(--D) * .0021), rgba(0, 0, 0, .34) calc(var(--D) * .0026) calc(var(--D) * .0036), rgba(255, 255, 255, .05) calc(var(--D) * .0039) calc(var(--D) * .0042), rgba(0, 0, 0, 0) calc(var(--D) * .0046)),
-  repeating-radial-gradient(circle closest-side, rgba(255, 255, 255, 0) 0 calc(var(--D) * .0057), rgba(255, 255, 255, .045) calc(var(--D) * .006) calc(var(--D) * .0063), rgba(0, 0, 0, .16) calc(var(--D) * .0069) calc(var(--D) * .0079), rgba(255, 255, 255, 0) calc(var(--D) * .0083)),
-  repeating-radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 0 calc(var(--D) * .0131), rgba(0, 0, 0, .22) calc(var(--D) * .0134) calc(var(--D) * .0139), rgba(0, 0, 0, 0) calc(var(--D) * .0143)),
-  /* the picture shows through a thin, slightly smoked layer */
-  rgba(0, 0, 0, .1); opacity: var(--gs, 1); }
-/* diffraction streaks: fine rays that turn with the record, like light caught in the grooves */
-.v-grooves::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from 8deg, rgba(255, 255, 255, 0) 0 11deg, rgba(255, 255, 255, .045) 13deg 15deg, rgba(255, 255, 255, 0) 17deg 29deg, rgba(255, 255, 255, .03) 31deg 32deg, rgba(255, 255, 255, 0) 34deg 45deg); mask-image: radial-gradient(circle closest-side, transparent 0 17%, #000 19% 92%, transparent 94%); -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 17%, #000 19% 92%, transparent 94%); mix-blend-mode: screen; }
-/* the label-side ring around the spindle hole */
-.v-grooves::after { content: ""; position: absolute; left: 41%; top: 41%; width: 18%; height: 18%; border-radius: 50%; background: radial-gradient(circle, transparent 0 60%, rgba(255, 255, 255, .14) 61%, rgba(0, 0, 0, .5) 64% 100%); }
+  /* thin black rim */
+  radial-gradient(circle closest-side, transparent 0 96%, rgba(0, 0, 0, .55) 98%, rgba(0, 0, 0, .85) 100%),
+  /* smooth ring next to the label and the step up to it */
+  radial-gradient(circle closest-side, transparent 0 14%, rgba(255, 255, 255, .12) 15.2%, rgba(0, 0, 0, .3) 16.4%, transparent 18%),
+  /* a few wider smooth bands between songs */
+  radial-gradient(circle closest-side, transparent 0 46.6%, rgba(0, 0, 0, .3) 47.4% 48.8%, transparent 49.6% 67.4%, rgba(0, 0, 0, .3) 68.2% 69.6%, transparent 70.4% 82.6%, rgba(0, 0, 0, .3) 83.4% 84.6%, transparent 85.4%),
+  /* clean, evenly spaced rings: one light hairline with a soft shadow beside it, about 24 across the record */
+  repeating-radial-gradient(circle closest-side, transparent 0 calc(var(--D) * .0138), rgba(255, 255, 255, .2) calc(var(--D) * .0142) calc(var(--D) * .0152), rgba(0, 0, 0, .22) calc(var(--D) * .0158) calc(var(--D) * .0176), transparent calc(var(--D) * .0186)); opacity: var(--gs, 1); }
 /* the light reflection stays still while the record turns */
 .v-sheen { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 6%, rgba(255, 255, 255, .05) 8%, rgba(255, 255, 255, .17) 11%, rgba(255, 255, 255, .05) 14%, transparent 17%, transparent 53%, rgba(255, 255, 255, .04) 57%, rgba(255, 255, 255, .12) 61%, rgba(255, 255, 255, .04) 65%, transparent 69%); mask-image: radial-gradient(circle closest-side, transparent 0 11%, #000 13% 96%, transparent 98%); -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 11%, #000 13% 96%, transparent 98%); }
 .v-hole { position: absolute; left: 50%; top: 50%; width: calc(var(--D) * .045); height: calc(var(--D) * .045); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #0c0c0c 0 40%, #b9bec6 46% 68%, #2a2c31 72%); box-shadow: 0 0 calc(var(--D) * .01) rgba(0, 0, 0, .7); }
