@@ -13,7 +13,7 @@ function appendWords(parent, words, cls, exact) {
     else if (!exact && i < words.length - 1) parent.append(document.createTextNode(' '));
   });
 }
-const WORDY = new Set(['word_lift', 'plain_sweep', 'rise_word']);
+const WORDY = new Set(['word_lift', 'plain_sweep', 'rise_word', 'bubbly']);
 const currentStyle = () => document.documentElement.dataset.lstyle || 'rise_glow';
 
 /** Spread words over a time span in proportion to their length (ESTIMATED timing; real word timing is used when a source has it). */
@@ -260,11 +260,20 @@ export class LyricsView {
       row.style.animationPlayState = state;
     } else if (words.length && line && line.words) {
       const rw = this.style === 'rise_word';
+      const bub = this.style === 'bubbly';
       const lift = this.style === 'word_lift';
       words.forEach((w, i) => {
         const t = line.words[i];
         if (!t) return;
-        if (rw) {
+        if (bub) {
+          // Each word pops like a bubble (squash, overshoot, settle) and releases a small bubble that floats up.
+          const d = Math.max(620, (t.end_ms - t.start_ms) * 1.2 + 420), at = Math.round(t.start_ms - 90 - pos);
+          w.style.animation = `lv-bub ${Math.round(d)}ms linear ${at}ms both`;
+          w.style.setProperty('--bdel', `${at + 90}ms`);
+          w.style.setProperty('--bdur', `${Math.round(Math.max(900, d * 1.6))}ms`);
+          w.style.setProperty('--bps', state);
+          w.style.setProperty('--bx', `${(((i * 37) % 7) - 3) * 0.07}em`);
+        } else if (rw) {
           // Smooth: each word starts a little early and lasts longer than it is sung, so neighbouring words overlap.
           const d = Math.max(520, (t.end_ms - t.start_ms) * 1.25 + 220);
           w.style.animation = `lv-rw ${Math.round(d)}ms cubic-bezier(.33,0,.2,1) ${Math.round(t.start_ms - 140 - pos)}ms both`;
