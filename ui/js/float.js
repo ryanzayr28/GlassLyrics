@@ -101,6 +101,7 @@ function loadNextUp() {
 }
 function paintTrack(track, artwork) {
   loadNextUp();
+  typo.setTrack(track);
   $('t').textContent = track ? track.title : 'Nothing playing';
   $('mi-t').textContent = track ? track.title : '';
   $('mi-a').textContent = track && track.artist ? ` · ${track.artist}` : '';

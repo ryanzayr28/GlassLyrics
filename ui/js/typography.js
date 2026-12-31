@@ -290,6 +290,43 @@ export class Typo {
   get look() { return this.ctx().look; }
   get playSeed() { return this.seed; }
 
+  setTrack(track) {
+    const next = track && (track.title || track.artist) ? { title: track.title || '', artist: track.artist || '' } : null;
+    const same = (this.track && this.track.title) === (next && next.title) && (this.track && this.track.artist) === (next && next.artist);
+    this.track = next;
+    if (!same && this.active) this.kick();
+  }
+
+  /** Song name and artist, shown while nothing is being sung yet (an instrumental intro, or a song with no lyrics). */
+  showTitle(on) {
+    const want = on && this.track && this.look.intro_title;
+    const key = want ? `${this.track.title}|${this.track.artist}|${this.look.font}` : '';
+    if (key === this.titleKey) return;
+    const old = this.titleNode;
+    this.titleKey = key; this.titleNode = null;
+    if (old) { const a = old.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-3%)' }], { duration: 450 / this.look.speed, easing: 'ease-in', fill: 'forwards' }); a.onfinish = () => old.remove(); setTimeout(() => old.remove(), 900); }
+    if (!want) return;
+    const L = this.look, ctx = this.ctx();
+    const wrap = el('div', 'typo-line typo-titlecard');
+    const inner = el('div', 'typo-inner al-center');
+    if (L.sway > 0) { inner.classList.add('sway'); inner.style.animationDelay = `${-((performance.now() - this.t0) / 1000) % L.sway_seconds}s`; }
+    const len = Math.max(visualLength(this.track.title, L.uppercase), 2);
+    inner.style.fontSize = `calc(min(${Math.min(11, 82 / len).toFixed(2)}cqw, 14cqh) * var(--tsize))`;
+    const hlc = L.highlight_color === 'custom' ? L.highlight_custom : css(vivid(L.highlight_color === 'accent' || !(this.palette && this.palette.length) ? ctx.accent : this.palette[0]));
+    const t = el('div', 'tt-title'); t.textContent = this.track.title; t.style.textShadow = this.glowOf(hlc, false);
+    inner.append(t);
+    if (this.track.artist) { const a = el('div', 'tt-artist'); a.textContent = this.track.artist; a.style.color = hlc; a.style.textShadow = this.glowOf(hlc, true); inner.append(a); }
+    wrap.append(inner);
+    this.stage.append(wrap);
+    this.titleNode = wrap;
+    if (!lyricsCfg.reduce_motion) {
+      const tm = this.timing(120, 1);
+      t.animate([{ opacity: 0, transform: 'translateY(.35em) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: tm.duration, easing: tm.easing, fill: 'backwards' });
+      const a = inner.querySelector('.tt-artist');
+      if (a) a.animate([{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none' }], { duration: tm.duration, delay: 180 / L.speed, easing: tm.easing, fill: 'backwards' });
+    }
+  }
+
   setActive(on) {
     this.active = on;
     if (on) { this.applyLook(); this.kick(); this.startBg(true); } else { this.stopTimers(); this.clearStage(); }
@@ -350,7 +387,7 @@ export class Typo {
     const changed = key !== this.lookKey;
     this.lookKey = key;
     if (this.active) {
-      if (changed && this.node) this.rebuild();
+      if (changed && (this.node || this.titleNode)) this.rebuild();
       this.startBg(true);
     }
   }
@@ -395,6 +432,8 @@ export class Typo {
     return best + 5;
   }
   update(p) {
+    const first = this.lines.find((l) => !l.empty);
+    this.showTitle(!first || p < first.start - 150);
     const i = this.lineAt(p);
     const l = this.lines[i];
     // a line stays on screen until the next one starts, but is gone after a long break (an instrumental gap)
@@ -432,7 +471,7 @@ export class Typo {
     }
   }
 
-  clearStage() { this.stage.innerHTML = ''; this.node = null; this.words = []; }
+  clearStage() { this.stage.innerHTML = ''; this.node = null; this.words = []; this.titleNode = null; this.titleKey = ''; }
 
   exitNode(instant) {
     const old = this.node;

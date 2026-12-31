@@ -437,6 +437,7 @@ function typographyAppearance(pv, a) {
         el('div', { class: 'muted', text: 'Auto chooses from the length of the line, how fast it is sung and whether it repeats (a chorus). Stack: big rows. Slide: huge staggered rows. Zoom: words fly in. Letters: letters flip in. Scatter: a collage. Flow: the line is shown dim and lights up. Graph: key words on a curving trunk with small words hanging off them.' }),
         slider('Text size', 0.5, 1.4, 0.05, T('size'), ST('size'), '×'),
         slider('Random tilt', 0, 12, 0.5, T('tilt'), ST('tilt'), '°'),
+        toggle('Song name and artist during an instrumental intro', 'Shown before the first lyric (and for songs without lyrics), then replaced by the lyrics.', T('intro_title'), ST('intro_title')),
         select('Words appear', [['words', 'As they are sung'], ['line', 'The whole line at once']], T('reveal'), ST('reveal'))),
       card('Type',
         select('Font', [['sans', 'Sans (SF Pro / Inter)'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Monospace'], ['condensed', 'Condensed']], T('font'), ST('font')),

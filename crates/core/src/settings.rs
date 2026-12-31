@@ -60,6 +60,8 @@ pub struct TypoLook {
     pub tilt: f32,
     /// Overall text size, 0.5..1.4.
     pub size: f32,
+    /// Show the song name and artist while the song is only instrumental (the intro, or a song without lyrics).
+    pub intro_title: bool,
     /// Reveal each word as it is sung ("words") or show the whole line at once ("line").
     pub reveal: String,
     // --- type ---
@@ -122,6 +124,7 @@ impl Default for TypoLook {
             tilt: 3.5,
             size: 1.0,
             reveal: "words".into(),
+            intro_title: true,
             font: "sans".into(),
             weight: 800,
             uppercase: true,
@@ -774,6 +777,7 @@ mod tests {
         assert_eq!(t.exit, "up");
         assert_eq!(t.sway, 8.0);
         assert_eq!(t.sway_seconds, 2.0);
+        assert!(t.intro_title);
         assert!(t.ripples && t.motion_blur);
     }
 
