@@ -3,19 +3,23 @@ import { LyricsView, creditNode, fitSingleLine } from './lyricsview.js';
 import { TopoBackground, paletteOf } from './topo.js';
 import { setIcon } from './icons.js';
 import { Vinyl, vinylNode } from './vinyl.js';
+import { Typo } from './typography.js';
 
 const $ = (id) => document.getElementById(id);
-const MODES = ['compact', 'lyrics', 'full', 'vinyl'];
+const MODES = ['compact', 'lyrics', 'full', 'vinyl', 'typo'];
 let settings = null;
 const clock = new PlayerClock();
+const hexRgb = (h) => { const n = parseInt(String(h || '').replace('#', '').slice(0, 6), 16); return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [124, 140, 255]; };
+const typo = new Typo($('typo'), clock, () => ({ look: settings.appearance.typography, accent: hexRgb(settings.appearance.accent) }));
 const topo = new TopoBackground($('topo'), $('topo-layer'));
 let lastArtwork = null;
+let lastUpdate = null;
 const wantTopo = () => !!settings && settings.appearance.artwork_background && String(settings.appearance.artwork_style).startsWith('topography');
 const syncTopo = () => topo.set(lastArtwork, wantTopo(), settings ? settings.appearance.theme : 'dark');
 const view = new LyricsView($('lv'), 'list', { scrollable: true, onManual: (m) => { $('to-live').hidden = !m; } });
 
 view.onLine = () => fitSingleLine(view);
-const MODE_NAMES = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player', vinyl: 'Vinyl' };
+const MODE_NAMES = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player', vinyl: 'Vinyl', typo: 'Lyric Typography' };
 let toastTimer = 0;
 /** Say which mode is now active (and what the next click does), so a mode change is never a surprise. */
 function announceMode(mode) {
@@ -81,6 +85,8 @@ function setMode(mode) {
   view.tick(clock.now(), true);
   driver.kick();
   if (mode === 'vinyl') { vinyl.layout(); vinyl.syncTint(lastArtwork); } else if (isFs) leaveFs();
+  typo.setActive(mode === 'typo');
+  if (mode === 'typo') { typo.setArtwork(lastArtwork); typo.setUpdate(lastUpdate); }
   lastFit = 0; applyFit();
   requestAnimationFrame(() => { fitTitle(); reportHitRegions(); fitSingleLine(view); });
 }
@@ -105,6 +111,7 @@ function paintTrack(track, artwork) {
   $('artbg').style.backgroundImage = artwork ? `url("${artwork}")` : '';
   $('artbg').classList.toggle('on', !!artwork);
   lastArtwork = artwork || null;
+  if (settings && settings.window.mode === 'typo') typo.setArtwork(lastArtwork);
   syncTopo();
   syncPalette();
   vinyl.setCover(artwork || null);
@@ -168,7 +175,7 @@ const driver = createDriver(view, clock, {
   extra: () => { if (document.body.classList.contains('mode-full') || document.body.classList.contains('mode-vinyl')) paintProgress(); },
   extraMs: () => (document.body.classList.contains('mode-full') || document.body.classList.contains('mode-vinyl') ? 250 : 0),
 });
-function refresh() { paintProgress(); driver.kick(); }
+function refresh() { paintProgress(); driver.kick(); typo.kick(); }
 
 setIcon($('mini-prev'), 'skip-back'); setIcon($('mini-next'), 'skip-forward'); setIcon($('prev'), 'skip-back'); setIcon($('next'), 'skip-forward');
 setIcon($('mini-play'), 'play'); setIcon($('play'), 'play');
@@ -182,19 +189,22 @@ async function init() {
   const cur = await invoke('get_current_track');
   paintTrack(cur.track, cur.artwork);
   const ls = await invoke('get_lyrics_state');
+  lastUpdate = ls;
   view.setUpdate(ls);
+  if (typo.active) typo.setUpdate(ls);
   paintCredit(ls);
 
   startClockSync(clock, refresh);
 
   listen('track-changed', (p) => paintTrack(p.track, p.artwork));
-  listen('lyrics-update', (u) => { view.setUpdate(u); paintCredit(u); view.tick(clock.now(), true); fitSingleLine(view); });
+  listen('lyrics-update', (u) => { lastUpdate = u; if (typo.active) typo.setUpdate(u); view.setUpdate(u); paintCredit(u); view.tick(clock.now(), true); fitSingleLine(view); });
   listen('settings-changed', (s) => {
     const modeChanged = !settings || s.window.mode !== settings.window.mode;
     const styleChanged = !settings || s.appearance.lyric_style !== settings.appearance.lyric_style;
     settings = s;
     applyAppearance(s, 'float', palette);
     vinyl.layout();
+    if (typo.active) typo.applyLook();
     syncTopo();
     syncPalette();
     if (styleChanged) { view.restyle(); view.tick(clock.now(), true); }

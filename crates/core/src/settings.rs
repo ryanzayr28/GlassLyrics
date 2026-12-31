@@ -45,6 +45,139 @@ pub struct Appearance {
     pub button_color: String,
     /// Extra look settings of the vinyl (turntable) window mode.
     pub vinyl: VinylLook,
+    /// Look and motion of the "Lyric Typography" window mode.
+    pub typography: TypoLook,
+}
+
+/// Lyric Typography mode (kinetic type, layouts modelled on LyricalStudio, MIT). Every field is one adjustable feature.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TypoLook {
+    // --- layout ---
+    /// "auto" (picked per line from its length, speed and repeats) | "stack" | "slide" | "zoom" | "letters" | "scatter" | "flow"
+    pub layout: String,
+    /// Largest random tilt of a line in degrees (0 = never tilted).
+    pub tilt: f32,
+    /// Overall text size, 0.5..1.4.
+    pub size: f32,
+    /// Reveal each word as it is sung ("words") or show the whole line at once ("line").
+    pub reveal: String,
+    // --- type ---
+    /// "sans" | "rounded" | "serif" | "mono" | "condensed"
+    pub font: String,
+    pub weight: u16,
+    pub uppercase: bool,
+    /// Letter spacing in em, -0.06..0.2.
+    pub letter_spacing: f32,
+    pub text_color: String,
+    // --- highlights ---
+    pub highlight: bool,
+    /// Most words highlighted per line, 1..4.
+    pub highlight_count: u8,
+    /// "album" | "accent" | "custom" | "rainbow"
+    pub highlight_color: String,
+    pub highlight_custom: String,
+    /// Glow around highlighted words, 0..1.
+    pub glow: f32,
+    /// Backing vocals are drawn smaller and softer.
+    pub dim_backing: bool,
+    // --- motion ---
+    /// Animation speed factor, 0.5..2 (higher = faster).
+    pub speed: f32,
+    /// Springiness, 0..1.
+    pub bounce: f32,
+    /// How far words travel when they enter, 0.3..2.
+    pub travel: f32,
+    /// Faint trail behind a moving word.
+    pub motion_blur: bool,
+    /// Delay between letters in the Letters layout, ms.
+    pub letter_delay: u16,
+    /// How the old line leaves: "fade" | "up" | "shrink" | "none".
+    pub exit: String,
+    // --- background ---
+    /// "aurora" (drifting colour clouds) | "waves" (flowing light bands) | "album_blur" | "solid"
+    pub bg_style: String,
+    /// "album" | "accent" | "custom"
+    pub bg_color: String,
+    pub bg_custom: String,
+    pub bg_speed: f32,
+    pub bg_intensity: f32,
+    /// A soft ring spreads from the middle each time a word is sung.
+    pub ripples: bool,
+    pub ripple_strength: f32,
+    pub grain: f32,
+    pub vignette: f32,
+    /// Background animation frame rate (15, 24, 30 or 60). Lower = less CPU.
+    pub bg_fps: u8,
+}
+
+impl Default for TypoLook {
+    fn default() -> Self {
+        Self {
+            layout: "auto".into(),
+            tilt: 3.5,
+            size: 1.0,
+            reveal: "words".into(),
+            font: "sans".into(),
+            weight: 800,
+            uppercase: true,
+            letter_spacing: -0.02,
+            text_color: "#ffffff".into(),
+            highlight: true,
+            highlight_count: 2,
+            highlight_color: "album".into(),
+            highlight_custom: "#ff5a8a".into(),
+            glow: 0.5,
+            dim_backing: true,
+            speed: 1.0,
+            bounce: 0.35,
+            travel: 1.0,
+            motion_blur: true,
+            letter_delay: 30,
+            exit: "fade".into(),
+            bg_style: "aurora".into(),
+            bg_color: "album".into(),
+            bg_custom: "#3a2a7a".into(),
+            bg_speed: 1.0,
+            bg_intensity: 0.75,
+            ripples: true,
+            ripple_strength: 0.6,
+            grain: 0.12,
+            vignette: 0.5,
+            bg_fps: 30,
+        }
+    }
+}
+
+impl TypoLook {
+    fn sanitize(&mut self, d: &TypoLook) {
+        self.layout = one_of(&self.layout, &["auto", "stack", "slide", "zoom", "letters", "scatter", "flow"], &d.layout);
+        self.tilt = clamp(self.tilt, 0.0, 12.0, d.tilt);
+        self.size = clamp(self.size, 0.5, 1.4, d.size);
+        self.reveal = one_of(&self.reveal, &["words", "line"], &d.reveal);
+        self.font = one_of(&self.font, &["sans", "rounded", "serif", "mono", "condensed"], &d.font);
+        self.weight = self.weight.clamp(400, 900);
+        self.letter_spacing = clamp(self.letter_spacing, -0.06, 0.2, d.letter_spacing);
+        self.text_color = safe_color(&self.text_color, &d.text_color);
+        self.highlight_count = self.highlight_count.clamp(1, 4);
+        self.highlight_color = one_of(&self.highlight_color, &["album", "accent", "custom", "rainbow"], &d.highlight_color);
+        self.highlight_custom = safe_color(&self.highlight_custom, &d.highlight_custom);
+        self.glow = clamp(self.glow, 0.0, 1.0, d.glow);
+        self.speed = clamp(self.speed, 0.5, 2.0, d.speed);
+        self.bounce = clamp(self.bounce, 0.0, 1.0, d.bounce);
+        self.travel = clamp(self.travel, 0.3, 2.0, d.travel);
+        self.letter_delay = self.letter_delay.clamp(10, 80);
+        self.exit = one_of(&self.exit, &["fade", "up", "shrink", "none"], &d.exit);
+        self.bg_style = one_of(&self.bg_style, &["aurora", "waves", "album_blur", "solid"], &d.bg_style);
+        self.bg_color = one_of(&self.bg_color, &["album", "accent", "custom"], &d.bg_color);
+        self.bg_custom = safe_color(&self.bg_custom, &d.bg_custom);
+        self.bg_speed = clamp(self.bg_speed, 0.2, 3.0, d.bg_speed);
+        self.bg_intensity = clamp(self.bg_intensity, 0.0, 1.0, d.bg_intensity);
+        self.ripple_strength = clamp(self.ripple_strength, 0.0, 1.0, d.ripple_strength);
+        self.grain = clamp(self.grain, 0.0, 0.5, d.grain);
+        self.vignette = clamp(self.vignette, 0.0, 1.0, d.vignette);
+        self.bg_fps = if matches!(self.bg_fps, 15 | 24 | 30 | 60) { self.bg_fps } else { d.bg_fps };
+    }
 }
 
 /// Vinyl mode: background and record options (text style is in `modes.vinyl`; colours and fonts are shared).
@@ -193,6 +326,7 @@ impl Default for Appearance {
             timeline_color: "#7c8cff".into(),
             button_color: "#7c8cff".into(),
             vinyl: VinylLook::default(),
+            typography: TypoLook::default(),
         }
     }
 }
@@ -209,7 +343,7 @@ pub struct WindowSettings {
     pub y: Option<i32>,
     pub width: u32,
     pub height: u32,
-    pub mode: String,     // "compact" | "lyrics" | "full" | "vinyl"
+    pub mode: String,     // "compact" | "lyrics" | "full" | "vinyl" | "typo"
     pub backdrop: String, // "css" | "acrylic" | "mica"
     pub visible: bool,
     /// Last size (logical px) the player had in each mode; `None` = use the mode's default size.
@@ -225,6 +359,7 @@ pub struct ModePositions {
     pub lyrics: Option<(i32, i32)>,
     pub full: Option<(i32, i32)>,
     pub vinyl: Option<(i32, i32)>,
+    pub typo: Option<(i32, i32)>,
 }
 
 impl ModePositions {
@@ -233,6 +368,7 @@ impl ModePositions {
             "compact" => self.compact,
             "full" => self.full,
             "vinyl" => self.vinyl,
+            "typo" => self.typo,
             _ => self.lyrics,
         }
     }
@@ -241,6 +377,7 @@ impl ModePositions {
             "compact" => self.compact = Some(pos),
             "full" => self.full = Some(pos),
             "vinyl" => self.vinyl = Some(pos),
+            "typo" => self.typo = Some(pos),
             _ => self.lyrics = Some(pos),
         }
     }
@@ -253,6 +390,7 @@ pub struct ModeSizes {
     pub lyrics: Option<(u32, u32)>,
     pub full: Option<(u32, u32)>,
     pub vinyl: Option<(u32, u32)>,
+    pub typo: Option<(u32, u32)>,
 }
 
 impl ModeSizes {
@@ -261,6 +399,7 @@ impl ModeSizes {
             "compact" => self.compact,
             "full" => self.full,
             "vinyl" => self.vinyl,
+            "typo" => self.typo,
             _ => self.lyrics,
         }
     }
@@ -269,6 +408,7 @@ impl ModeSizes {
             "compact" => self.compact = Some(size),
             "full" => self.full = Some(size),
             "vinyl" => self.vinyl = Some(size),
+            "typo" => self.typo = Some(size),
             _ => self.lyrics = Some(size),
         }
     }
@@ -420,6 +560,7 @@ impl Settings {
         a.modes.full.sanitize(&dm.full);
         a.modes.vinyl.sanitize(&dm.vinyl);
         a.vinyl.sanitize(&VinylLook::default());
+        a.typography.sanitize(&TypoLook::default());
 
         let md = MainAppearance::default();
         let m = &mut self.main;
@@ -441,10 +582,11 @@ impl Settings {
         fix(&mut w.sizes.lyrics);
         fix(&mut w.sizes.full);
         fix(&mut w.sizes.vinyl);
+        fix(&mut w.sizes.typo);
         w.opacity = clamp(w.opacity, 0.2, 1.0, 1.0);
         w.width = w.width.clamp(240, 4000);
         w.height = w.height.clamp(120, 3000);
-        w.mode = one_of(&w.mode, &["compact", "lyrics", "full", "vinyl"], "lyrics");
+        w.mode = one_of(&w.mode, &["compact", "lyrics", "full", "vinyl", "typo"], "lyrics");
         w.backdrop = one_of(&w.backdrop, &["css", "acrylic", "mica"], "css");
 
         self.general.source = one_of(&self.general.source, &["local", "system"], "local");
@@ -606,6 +748,34 @@ mod tests {
         assert_eq!(s.appearance.vinyl.disc_size, 1.3);
         assert!(!s.appearance.vinyl.sheen && s.appearance.vinyl.show_needle);
         assert_eq!(s.appearance.modes.vinyl.align, "left");
+    }
+
+    #[test]
+    fn typography_defaults_and_clamps() {
+        let mut s: Settings = serde_json::from_str(r#"{"appearance":{"modes":{},"typography":{"layout":"evil","tilt":99,"size":0,"weight":1,"highlight_count":9,"bg_fps":17,"bg_custom":"javascript:x","speed":-5,"exit":"up"}}}"#).unwrap();
+        s.sanitize();
+        let t = &s.appearance.typography;
+        assert_eq!(t.layout, "auto");
+        assert_eq!(t.tilt, 12.0);
+        assert_eq!(t.size, 0.5);
+        assert_eq!(t.weight, 400);
+        assert_eq!(t.highlight_count, 4);
+        assert_eq!(t.bg_fps, 30);
+        assert_eq!(t.bg_custom, TypoLook::default().bg_custom);
+        assert_eq!(t.speed, 0.5);
+        assert_eq!(t.exit, "up");
+        assert!(t.ripples && t.motion_blur);
+    }
+
+    #[test]
+    fn typo_mode_is_valid_and_remembers_size() {
+        let mut s: Settings = serde_json::from_str(r#"{"window":{"mode":"typo"}}"#).unwrap();
+        s.window.sizes.set("typo", (1, 99999));
+        s.window.positions.set("typo", (7, 8));
+        s.sanitize();
+        assert_eq!(s.window.mode, "typo");
+        assert_eq!(s.window.sizes.get("typo"), Some((240, 3000)));
+        assert_eq!(s.window.positions.get("typo"), Some((7, 8)));
     }
 
     #[test]

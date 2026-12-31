@@ -477,3 +477,38 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* "Up next" line: shown in the last 20 seconds of a song in the built-in player (full and vinyl modes) */
 .upnext { display: none; margin-top: 4px; font-size: .78em; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .6s; }
 .mode-full .upnext.on, .mode-vinyl .upnext.on { display: block; opacity: .9; }
+
+/* ---- Lyric Typography window mode (see typography.js) ---- */
+.typo { display: none; position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.mode-typo .typo { display: block; }
+.mode-typo .body, .mode-typo .topo, .mode-typo .float-art-bg { display: none !important; }
+.mode-typo .mini { top: 5px; left: 8px; }
+.mode-typo .mini-info { display: block; }
+.typo-root { background: var(--tbase, #0b0b12); }
+.typo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.typo-bgimg { position: absolute; inset: -14%; background-size: cover; background-position: center; filter: blur(44px) saturate(1.5); opacity: 0; will-change: transform; }
+.typo-root[data-tbg="album_blur"] .typo-bgimg { opacity: var(--tbgop, .8); animation: typo-pan var(--tbgspeed, 60s) ease-in-out infinite alternate; }
+@keyframes typo-pan { from { transform: scale(1.08) translate(-3%, -2%) rotate(-1deg); } to { transform: scale(1.24) translate(3%, 2%) rotate(1deg); } }
+:root[data-playing="0"] .typo-bgimg, :root[data-rmotion="1"] .typo-bgimg { animation-play-state: paused; }
+.typo-grain { position: absolute; inset: 0; opacity: var(--tgrain, .12); mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E"); }
+.typo-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(0, 0, 0, calc(.8 * var(--tvig, .5))) 100%); }
+.typo-stage { position: absolute; inset: 18px 0 0; container-type: size; display: grid; place-items: center; overflow: hidden; }
+.typo-line { grid-area: 1 / 1; font-family: var(--tfont); font-weight: var(--tweight); letter-spacing: var(--ttrack); text-transform: var(--ttransform); color: var(--ttext); line-height: 1.05; width: 100%; display: flex; justify-content: center; }
+.typo-inner { display: flex; flex-direction: column; align-items: center; text-align: center; width: 92cqw; }
+.typo-inner.al-start { align-items: flex-start; text-align: left; }
+.typo-inner.al-end { align-items: flex-end; text-align: right; }
+.typo-slide .typo-inner { width: 94cqw; align-items: flex-start; text-align: left; }
+.typo-inner .tr { display: flex; flex-wrap: wrap; column-gap: .25em; line-height: 1.05; padding-bottom: .06em; }
+.typo-inner.al-center .tr { justify-content: center; }
+.typo-inner.al-end .tr { justify-content: flex-end; }
+.typo-inner .tr.nowrap { flex-wrap: nowrap; white-space: nowrap; column-gap: .24em; line-height: 1; }
+.typo-inner .tw { position: relative; display: inline-block; }
+.typo-inner .tw-main { position: relative; display: inline-block; will-change: transform, opacity; }
+.typo-inner .tw-ghost { position: absolute; inset: 0; pointer-events: none; text-shadow: none; }
+.typo-inner .tw.letters { display: inline-flex; }
+.typo-inner .tl { display: inline-block; transform-origin: center; }
+.typo-inner.persp { perspective: 800px; }
+.typo-inner.scatter { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: .1em .35em; width: 90cqw; }
+.typo-inner .tw-s { line-height: 1; }
+.typo-inner .flowp { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .26em; line-height: 1.12; }
+.typo-inner .flowword { display: inline-block; transform-origin: bottom; transition: opacity .3s; }

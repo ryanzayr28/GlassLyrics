@@ -3,6 +3,7 @@ import { LyricsView, fitSingleLine } from './lyricsview.js';
 import { paletteOf } from './topo.js';
 import { setIcon } from './icons.js';
 import { Vinyl, vinylNode } from './vinyl.js';
+import { Typo } from './typography.js';
 
 const PAGES = ['Home', 'Lyrics', 'Providers', 'Appearance', 'Window', 'Library', 'General'];
 const page = document.getElementById('page');
@@ -245,8 +246,8 @@ function pageProviders() {
 }
 
 // ---------- Appearance ----------
-const PV = { compact: [420, 120, 1], lyrics: [460, 260, 1], full: [520, 580, 0.72], vinyl: [980, 600, 0.5] }; // window size (logical px) and preview scale
-const MODE_LABEL = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player', vinyl: 'Vinyl' };
+const PV = { compact: [420, 120, 1], lyrics: [460, 260, 1], full: [520, 580, 0.72], vinyl: [980, 600, 0.5], typo: [900, 560, 0.55] }; // window size (logical px) and preview scale
+const MODE_LABEL = { compact: 'Compact', lyrics: 'Lyrics', full: 'Full player', vinyl: 'Vinyl', typo: 'Lyric Typography' };
 let ppMode = null;      // which player mode the Appearance page edits and previews (null = the one the player is in)
 let appTab = 'player';  // 'player' | 'main'
 
@@ -285,21 +286,30 @@ function floatPreview(mode, onLook) {
       el('div', { class: 'times' }, el('span', { text: '1:12' }), el('span', { text: '3:08' })),
       el('div', { class: 'controls' }, ...[['btn icon', 'skip-back'], ['btn icon big primary', 'pause'], ['btn icon', 'skip-forward']].map(([c, i]) => { const b = el('button', { class: c }); setIcon(b, i); return b; }))));
   }
+  const typoEl = el('div', { class: 'typo' });
   const mini = el('div', { class: 'mini' }, ...[['tool', 'skip-back'], ['tool play', 'pause'], ['tool', 'skip-forward']].map(([c, i]) => { const b = el('button', { class: c }); setIcon(b, i); return b; }));
   const miInfo = el('div', { class: 'mini-info' }, el('span', { class: 'mi-run' }, el('b', { text: track ? track.title : 'Song title' }), el('span', { text: ` · ${track ? track.artist || 'Artist' : 'Artist'}` })));
   const pv = el('div', { class: `float pv mode-${mode}`, style: `width:${w}px;height:${h}px;transform:scale(${k})` },
-    el('div', { class: 'frame' }, artbg, ...(mode === 'vinyl' ? [vinylNode()] : []), mini, miInfo, body));
+    el('div', { class: 'frame' }, artbg, ...(mode === 'vinyl' ? [vinylNode()] : []), ...(mode === 'typo' ? [typoEl] : []), mini, miInfo, body));
   const holder = el('div', { class: 'pv-holder', style: `width:${Math.round(w * k)}px;height:${Math.round(h * k)}px` }, pv);
-  let palette = null;
-  const look = () => { paintLook(pv, floatLook(settings, mode, palette)); if (vin) vin.layout(); };
+  let palette = null, ty = null;
+  const look = () => { paintLook(pv, floatLook(settings, mode, palette)); if (vin) vin.layout(); if (ty) ty.applyLook(); };
   if (mode === 'vinyl') {
     const vclock = { playing: true, loaded: true, duration: 200000, now: () => 20000 + ((performance.now() - t0) * 4) % 160000 }; // the needle visibly travels
     vin = new Vinyl(pv, pv.querySelector('.frame'), vclock, () => settings.appearance.vinyl);
     vin.setCover(artwork || null);
   }
+  if (mode === 'typo') {
+    const hx = (h) => { const n = parseInt(String(h).replace('#', '').slice(0, 6), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const tclock = { playing: true, loaded: true, duration: 200000, now: () => 2000 + ((performance.now() - t0) % 9600) };
+    ty = new Typo(typoEl, tclock, () => ({ look: settings.appearance.typography, accent: hx(settings.appearance.accent) }));
+    ty.setUpdate(demoLyrics());
+    ty.setActive(true);
+    if (artwork) ty.setArtwork(artwork);
+  }
   look();
   if (artwork) paletteOf(artwork).then((p) => { palette = p; look(); });
-  return { node: el('div', { class: 'pv-stage' }, holder), look, dispose: () => driver.destroy(), restyle: () => { view.restyle(); driver.kick(); } };
+  return { node: el('div', { class: 'pv-stage' }, holder), look, dispose: () => { driver.destroy(); if (ty) ty.destroy(); }, restyle: () => { view.restyle(); driver.kick(); } };
 }
 
 const segmented = (options, get, set) => {
@@ -349,6 +359,7 @@ function playerAppearance() {
   pageCtl = { look: pv.look, restyle: pv.restyle, dispose: pv.dispose };
   const A = (k) => () => a[k];
   const S = (k) => (v) => change((s) => { s.appearance[k] = v; });
+  if (mode === 'typo') return typographyAppearance(pv, a);
   const ms = a.modes[mode];
   const MS = (k) => () => ms[k];
   const SMs = (k) => (v) => change((s) => { s.appearance.modes[mode][k] = v; });
@@ -409,6 +420,61 @@ function playerAppearance() {
   ];
 }
 
+/** Lyric Typography: one card per group of features, every feature adjustable. Changes show in the preview at once. */
+function typographyAppearance(pv, a) {
+  const t = a.typography;
+  const T = (k) => () => t[k];
+  const ST = (k) => (v) => change((s) => { s.appearance.typography[k] = v; });
+  const STr = (k) => (v) => { ST(k)(v); show('Appearance'); };
+  return [
+    card('Live preview',
+      segmented(Object.entries(MODE_LABEL), () => 'typo', (v) => { ppMode = v; show('Appearance'); }),
+      pv.node,
+      el('div', { class: 'muted', style: 'margin-top:8px', text: `Showing Lyric Typography${settings.window.mode === 'typo' ? ' (the mode the player is in now)' : ''}. Words and layouts follow the demo lyrics; the layout of a line is picked when the line starts.` })),
+    el('div', { class: 'grid2' },
+      card('Layout',
+        select('Layout', [['auto', 'Auto (picked per line)'], ['stack', 'Stack'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['letters', 'Letters'], ['scatter', 'Scatter'], ['flow', 'Flow']], T('layout'), ST('layout')),
+        el('div', { class: 'muted', text: 'Auto chooses from the length of the line, how fast it is sung and whether it repeats (a chorus). Stack: big rows. Slide: huge staggered rows. Zoom: words fly in. Letters: letters flip in. Scatter: a collage. Flow: the line is shown dim and lights up.' }),
+        slider('Text size', 0.5, 1.4, 0.05, T('size'), ST('size'), '×'),
+        slider('Random tilt', 0, 12, 0.5, T('tilt'), ST('tilt'), '°'),
+        select('Words appear', [['words', 'As they are sung'], ['line', 'The whole line at once']], T('reveal'), ST('reveal'))),
+      card('Type',
+        select('Font', [['sans', 'Sans (SF Pro / Inter)'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Monospace'], ['condensed', 'Condensed']], T('font'), ST('font')),
+        slider('Weight', 400, 900, 100, T('weight'), ST('weight')),
+        toggle('Capital letters', null, T('uppercase'), ST('uppercase')),
+        slider('Letter spacing', -0.06, 0.2, 0.01, T('letter_spacing'), ST('letter_spacing'), ' em'),
+        color('Text color', T('text_color'), ST('text_color')))),
+    el('div', { class: 'grid2' },
+      card('Highlight words',
+        toggle('Highlight a few words in every line', null, T('highlight'), STr('highlight')),
+        ...(t.highlight ? [
+          slider('Most words per line', 1, 4, 1, T('highlight_count'), ST('highlight_count')),
+          select('Highlight color', [['album', 'From the album cover'], ['accent', 'Accent color'], ['custom', 'Custom'], ['rainbow', 'Rainbow']], T('highlight_color'), STr('highlight_color')),
+          ...(t.highlight_color === 'custom' ? [color('Custom highlight color', T('highlight_custom'), ST('highlight_custom'))] : []),
+          slider('Glow', 0, 1, 0.05, T('glow'), ST('glow'))] : []),
+        toggle('Soften backing vocals', 'Backing words are drawn in a softer grey.', T('dim_backing'), ST('dim_backing'))),
+      card('Motion',
+        slider('Animation speed', 0.5, 2, 0.05, T('speed'), ST('speed'), '×'),
+        slider('Bounce', 0, 1, 0.05, T('bounce'), ST('bounce')),
+        slider('Travel distance', 0.3, 2, 0.05, T('travel'), ST('travel'), '×'),
+        toggle('Motion trail', 'A faint copy follows each word while it moves.', T('motion_blur'), ST('motion_blur')),
+        slider('Letter delay (Letters layout)', 10, 80, 2, T('letter_delay'), ST('letter_delay'), ' ms'),
+        select('Old line leaves by', [['fade', 'Fading'], ['up', 'Rising and fading'], ['shrink', 'Shrinking'], ['none', 'Disappearing at once']], T('exit'), ST('exit')))),
+    card('Moving background',
+      select('Background', [['aurora', 'Aurora (drifting color clouds)'], ['waves', 'Waves (flowing light bands)'], ['album_blur', 'Blurred album cover, slowly moving'], ['solid', 'Solid color']], T('bg_style'), ST('bg_style')),
+      select('Colors from', [['album', 'The album cover'], ['accent', 'Accent color'], ['custom', 'A custom color']], T('bg_color'), STr('bg_color')),
+      ...(t.bg_color === 'custom' ? [color('Custom background color', T('bg_custom'), ST('bg_custom'))] : []),
+      slider('Background speed', 0.2, 3, 0.1, T('bg_speed'), ST('bg_speed'), '×'),
+      slider('Background brightness', 0, 1, 0.05, T('bg_intensity'), ST('bg_intensity')),
+      toggle('Ripples with every sung word', 'A soft ring spreads across the background each time a word is sung.', T('ripples'), STr('ripples')),
+      ...(t.ripples ? [slider('Ripple strength', 0, 1, 0.05, T('ripple_strength'), ST('ripple_strength'))] : []),
+      slider('Film grain', 0, 0.5, 0.02, T('grain'), ST('grain')),
+      slider('Dark edges', 0, 1, 0.05, T('vignette'), ST('vignette')),
+      select('Background frame rate', [[15, '15 fps (lowest CPU)'], [24, '24 fps'], [30, '30 fps (recommended)'], [60, '60 fps (smoothest)']], T('bg_fps'), (v) => ST('bg_fps')(Number(v))),
+      el('div', { class: 'muted', text: 'The background is drawn at a small size and stretched, so even 60 fps is cheap; it pauses while the music is paused or the window is hidden. Layout and motion ideas: LyricalStudio (MIT).' })),
+  ];
+}
+
 function pageWindow() {
   const w = settings.window;
   const W = (k) => () => w[k];
@@ -416,7 +482,7 @@ function pageWindow() {
   return [el('h1', { text: 'Window' }),
     card('Floating player',
       el('div', { class: 'row' }, el('div', { class: 'grow', text: 'Show floating player' }), el('button', { class: 'btn primary', text: 'Show / hide', onclick: () => invoke('window_action', { action: 'toggle-float' }) })),
-      select('Mode', [['compact', 'Compact'], ['lyrics', 'Lyrics'], ['full', 'Full player'], ['vinyl', 'Vinyl (turntable)']], W('mode'), Sw('mode')),
+      select('Mode', [['compact', 'Compact'], ['lyrics', 'Lyrics'], ['full', 'Full player'], ['vinyl', 'Vinyl (turntable)'], ['typo', 'Lyric Typography (kinetic type)']], W('mode'), Sw('mode')),
       toggle('Always on top', null, W('always_on_top'), Sw('always_on_top')),
       toggle('Show in taskbar and Alt+Tab', 'The floating player is its own window, so you can Alt+Tab to it and click its taskbar button.', W('show_in_taskbar'), Sw('show_in_taskbar')),
       toggle('Click-through', 'Mouse clicks pass through the player. Turn it off again from the tray menu.', W('click_through'), Sw('click_through')),
