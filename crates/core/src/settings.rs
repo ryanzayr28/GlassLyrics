@@ -54,7 +54,7 @@ pub struct Appearance {
 #[serde(default)]
 pub struct TypoLook {
     // --- layout ---
-    /// "auto" (picked per line from its length, speed and repeats) | "stack" | "slide" | "zoom" | "letters" | "scatter" | "flow"
+    /// "auto" (picked per line from its length, speed and repeats) | "stack" | "slide" | "zoom" | "letters" | "scatter" | "flow" | "graph"
     pub layout: String,
     /// Largest random tilt of a line in degrees (0 = never tilted).
     pub tilt: f32,
@@ -157,7 +157,7 @@ impl Default for TypoLook {
 
 impl TypoLook {
     fn sanitize(&mut self, d: &TypoLook) {
-        self.layout = one_of(&self.layout, &["auto", "stack", "slide", "zoom", "letters", "scatter", "flow"], &d.layout);
+        self.layout = one_of(&self.layout, &["auto", "stack", "slide", "zoom", "letters", "scatter", "flow", "graph"], &d.layout);
         self.tilt = clamp(self.tilt, 0.0, 12.0, d.tilt);
         self.size = clamp(self.size, 0.5, 1.4, d.size);
         self.reveal = one_of(&self.reveal, &["words", "line"], &d.reveal);

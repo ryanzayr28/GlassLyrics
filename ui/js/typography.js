@@ -134,6 +134,75 @@ const splitLetters = (word) => {
   return word.match(/\P{M}\p{M}*/gu) || [word];
 };
 
+
+// ---------- the Graph layout: meaningful words form a trunk, small words hang off them as leaves ----------
+const SMALL = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'from', 'with', 'into', 'onto', 'my', 'your', 'his', 'her', 'our', 'their', 'its', 'and', 'or', 'but', 'so', 'as', 'if', 'is', 'am', 'are', 'was', 'be', 'been', 'i', "i'm", 'it', "it's", 'me', 'we', "you're", 'that', 'this', 'just', 'all', 'up', 'out']);
+const plain = (t) => t.toLowerCase().replace(/[^\p{L}']/gu, '');
+
+function graphLayout(words, W, H, seed, rowWidth, upper) {
+  const wl = (t, f) => visualLength(t, upper) * f;
+  const trunkFont = Math.min(H * 0.13, W * 0.075), leafFont = trunkFont * 0.42, gap = W * 0.05, amp = trunkFont * 0.75;
+  const phase = (seed % 628) / 100;
+  const rowStep = amp * 2 + trunkFont * 0.75 + leafFont * 2.6 + trunkFont * 1.25 + 14;
+  let leaf = words.map((w, i) => { if (i === words.length - 1) return false; const t = plain(w.text); return SMALL.has(t) || (t.length <= 2 && /^[a-z']+$/.test(t)); });
+  if (!leaf.some((l) => !l)) leaf = words.map(() => false);
+  const parent = words.map((_, i) => {
+    if (!leaf[i]) return i;
+    for (let j = i + 1; j < words.length; j++) if (!leaf[j]) return j;
+    for (let j = i - 1; j >= 0; j--) if (!leaf[j]) return j;
+    return i;
+  });
+  const nodes = words.map((w, i) => ({ x: 0, y: 0, font: leaf[i] ? leafFont : trunkFont, leaf: leaf[i], parent: parent[i] }));
+  const leavesW = (i) => words.reduce((a, w, j) => (leaf[j] && parent[j] === i ? a + wl(w.text, leafFont) + leafFont * 1.6 : a), 0);
+  let x = 0, row = 0, k = 0, inRow = 0, prev = -1;
+  for (let i = 0; i < words.length; i++) {
+    if (leaf[i]) continue;
+    const lw = leavesW(i);
+    if (prev < 0) x = lw;
+    else {
+      const next = x + Math.max(wl(words[prev].text, nodes[prev].font) + 10 + gap, lw + gap);
+      if (inRow > 0 && next + wl(words[i].text, nodes[i].font) + 10 > rowWidth) { row++; inRow = 0; x = lw; } else x = next;
+    }
+    nodes[i].x = x; nodes[i].y = row * rowStep + amp * Math.sin(k * 1.25 + phase);
+    prev = i; k++; inRow++;
+  }
+  for (let i = 0; i < words.length; i++) {
+    if (!leaf[i]) continue;
+    const p = nodes[parent[i]];
+    const sib = words.map((_, j) => j).filter((j) => leaf[j] && parent[j] === parent[i]);
+    const order = sib.indexOf(i);
+    let dx = 0;
+    for (let q = sib.length - 1; q >= order; q--) dx += wl(words[sib[q]].text, leafFont) + leafFont * 1.6;
+    nodes[i].x = p.x - dx; nodes[i].y = p.y + trunkFont * 0.75 + (order % 2) * leafFont * 1.3;
+  }
+  const box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+  const add = (l, t, r, b) => { box.l = Math.min(box.l, l); box.t = Math.min(box.t, t); box.r = Math.max(box.r, r); box.b = Math.max(box.b, b); };
+  nodes.forEach((n, i) => {
+    const w = wl(words[i].text, n.font);
+    add(n.x - 8, n.y - 8, n.x + 8, n.y + 8);
+    if (n.leaf) add(n.x + 8, n.y + 4, n.x + 8 + w, n.y + 4 + n.font * 1.05); else add(n.x + 10, n.y - 10 - n.font * 1.05, n.x + 10 + w, n.y - 10);
+  });
+  return { nodes, box, rows: row + 1 };
+}
+/** Try one row, then more and more wrapping, and keep the layout that allows the biggest type. */
+function fitGraph(words, W, H, seed, upper) {
+  const availW = W * 0.9, availH = H * 0.84;
+  let best = null;
+  for (const f of [Infinity, 2.2, 1.7, 1.35, 1.05, 0.8]) {
+    const l = graphLayout(words, W, H, seed, availW * f, upper);
+    const sc = Math.min(1, availW / (l.box.r - l.box.l), availH / (l.box.b - l.box.t));
+    if (!best || sc > best.s + 0.02 || (Math.abs(sc - best.s) <= 0.02 && l.rows < best.rows)) best = { ...l, s: sc };
+  }
+  return best;
+}
+const trunkPath = (a, b) => {
+  if (b.y - a.y > Math.abs(b.x - a.x) * 0.2 && b.x < a.x) { const m = (a.y + b.y) / 2; return `M ${a.x} ${a.y} C ${a.x + 120} ${m}, ${b.x - 120} ${m}, ${b.x} ${b.y}`; }
+  const dx = (b.x - a.x) / 2;
+  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+};
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
 // ---------- converting a lyrics update into lines the stage can play ----------
 function buildLines(update) {
   const L = update && update.status === 'found' ? update.lyrics : null;
@@ -183,7 +252,7 @@ function chooseLayout(line, songSeed, forced, tiltMax) {
     if (n <= 2) layout = pick([['zoom', 3], ['letters', 2], ['stack', 1]]);
     else if (n > 11 || wps > 3.8) layout = pick([['flow', 3], ['slide', 2]]);
     else if (chorus && n <= 7) layout = energetic ? pick([['zoom', 2], ['slide', 2], ['letters', 1]]) : pick([['stack', 2], ['letters', 1], ['zoom', 1]]);
-    else layout = pick([['stack', calm ? 3 : 2], ['slide', energetic ? 3 : 2], ['scatter', energetic ? 2 : 1], ['zoom', energetic ? 2 : 1], ['letters', 1.5], ['flow', calm ? 2 : 0.5]]);
+    else layout = pick([['stack', calm ? 3 : 2], ['slide', energetic ? 3 : 2], ['scatter', energetic ? 2 : 1], ['zoom', energetic ? 2 : 1], ['letters', 1.5], ['flow', calm ? 2 : 0.5], ['graph', n >= 5 ? 2 : 0]]);
   }
   const tilt = tiltMax > 0 && r() > 0.6 ? (r() - 0.5) * 2 * tiltMax : 0;
   return { layout, tilt };
@@ -403,7 +472,7 @@ export class Typo {
     if (L.sway > 0) inner.style.animationDelay = `${-((performance.now() - this.t0) / 1000) % L.sway_seconds}s`;
     inner.classList.toggle('sway', L.sway > 0);
     wrap.append(inner);
-    const build = { stack: this.lStack, slide: this.lSlide, zoom: this.lZoom, letters: this.lLetters, scatter: this.lScatter, flow: this.lFlow }[layout] || this.lStack;
+    const build = { stack: this.lStack, slide: this.lSlide, zoom: this.lZoom, letters: this.lLetters, scatter: this.lScatter, flow: this.lFlow, graph: this.lGraph }[layout] || this.lStack;
     build.call(this, inner, ctx);
     this.stage.append(wrap);
     this.node = wrap;
@@ -591,6 +660,69 @@ export class Typo {
     });
     box.append(p);
     box.animate([{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 420 / ctx.L.speed, easing: 'cubic-bezier(.16,1,.3,1)' });
+  }
+
+  lGraph(box, ctx) {
+    const W = this.stage.clientWidth || 600, H = this.stage.clientHeight || 400, L = ctx.L;
+    const words = ctx.line.words;
+    const g = fitGraph(words, W, H, ctx.seed, ctx.upper);
+    const { nodes, box: bb, s } = g;
+    const bw = (bb.r - bb.l) * s, bh = (bb.b - bb.t) * s;
+    const baseX = (W - bw) / 2 - bb.l * s, baseY = (H - bh) / 2 - bb.t * s;
+    box.classList.add('graph');
+    const cam = el('div', 'gcam');
+    cam.style.transform = `translate(${baseX}px, ${baseY}px) scale(${s})`;
+    const svg = svgEl('svg', { width: 1, height: 1, class: 'gsvg' });
+    cam.append(svg);
+    const base = L.highlight_color === 'accent' || !(this.palette && this.palette.length) ? this.ctx().accent : this.palette[(ctx.seed >>> 0) % this.palette.length];
+    const edgeColor = L.highlight_color === 'custom' ? L.highlight_custom : css(vivid(base, 0.66));
+    const sec = 0.55 / L.speed;
+    const slackX = Math.max(0, (W * 0.9 - bw) / 2), slackY = Math.max(0, (H * 0.84 - bh) / 2);
+    const drift = (n) => {
+      // glide gently toward the newest word, never past the safe area
+      const dx = clamp((W / 2 - (baseX + n.x * s)) * 0.3, -slackX, slackX), dy = clamp((H / 2 - (baseY + n.y * s)) * 0.3, -slackY, slackY);
+      cam.style.transition = `transform ${1.4 / L.speed}s cubic-bezier(.16,1,.3,1)`;
+      cam.style.transform = `translate(${baseX + dx}px, ${baseY + dy}px) scale(${s})`;
+    };
+    nodes.forEach((n, i) => {
+      let edge = null;
+      if (n.leaf) edge = svgEl('line', { x1: n.x, y1: n.y, x2: nodes[n.parent].x, y2: nodes[n.parent].y, stroke: 'rgba(255,255,255,.6)', 'stroke-width': 1.5, pathLength: 1 });
+      else {
+        let prev = -1;
+        for (let j = i - 1; j >= 0; j--) if (!nodes[j].leaf) { prev = j; break; }
+        if (prev >= 0) edge = svgEl('path', { d: trunkPath(nodes[prev], n), fill: 'none', stroke: edgeColor, 'stroke-width': 3, 'stroke-linecap': 'round', pathLength: 1 });
+      }
+      if (edge) { edge.style.strokeDasharray = '1'; edge.style.strokeDashoffset = '1'; svg.append(edge); }
+      const dot = svgEl('circle', { cx: n.x, cy: n.y, r: n.leaf ? 4 : 7, fill: n.leaf ? 'rgba(255,255,255,.85)' : edgeColor });
+      dot.style.transformBox = 'fill-box'; dot.style.transformOrigin = 'center'; dot.style.transform = 'scale(.4)'; dot.style.opacity = '0';
+      svg.append(dot);
+      const color = this.colorOf(ctx, i), hl = ctx.hl.has(i);
+      const w = el('span', 'gword');
+      w.textContent = words[i].text;
+      Object.assign(w.style, { left: `${n.x + (n.leaf ? 8 : 10)}px`, top: `${n.y + (n.leaf ? 4 : -10)}px`, fontSize: `${n.font}px`, translate: n.leaf ? '0 0' : '0 -100%', color, textShadow: this.glowOf(color, hl), opacity: '0', transform: 'translateY(6px) scale(.85)' });
+      cam.append(w);
+      const rec = {
+        el: w, shown: false,
+        show: (instant) => {
+          if (rec.shown) return; rec.shown = true;
+          const t = instant || lyricsCfg.reduce_motion ? 'none' : '';
+          w.style.transition = t || `opacity ${0.5 / L.speed}s cubic-bezier(.16,1,.3,1), transform ${0.5 / L.speed}s cubic-bezier(.16,1,.3,1)`;
+          w.style.opacity = '1'; w.style.transform = 'none';
+          if (edge) { edge.style.transition = t || `stroke-dashoffset ${sec}s cubic-bezier(.16,1,.3,1)`; edge.style.strokeDashoffset = '0'; }
+          dot.style.transition = t || `transform ${0.4 / L.speed}s cubic-bezier(.34,1.7,.5,1), opacity ${0.2 / L.speed}s`;
+          dot.style.opacity = '1'; dot.style.transform = 'scale(1)';
+          if (!instant) drift(n);
+        },
+        hide: () => {
+          rec.shown = false;
+          w.style.opacity = '0'; w.style.transform = 'translateY(6px) scale(.85)';
+          if (edge) edge.style.strokeDashoffset = '1';
+          dot.style.opacity = '0'; dot.style.transform = 'scale(.4)';
+        },
+      };
+      ctx.words[i] = rec;
+    });
+    box.append(cam);
   }
 
   // ----- background -----
