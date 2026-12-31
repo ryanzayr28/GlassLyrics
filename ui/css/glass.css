@@ -535,3 +535,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .typo-inner .tw-s { line-height: 1; }
 .typo-inner .flowp { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .26em; line-height: 1.12; }
 .typo-inner .flowword { display: inline-block; transform-origin: bottom; transition: opacity .3s; }
+
+/* soft, slow sway of the lyrics: tilt left, then right, easing at both ends */
+.typo-inner.sway { animation: typo-sway var(--tswt, 9s) ease-in-out infinite alternate; transform-origin: 50% 50%; }
+@keyframes typo-sway { from { rotate: calc(var(--tsw, 2.5deg) * -1); } to { rotate: var(--tsw, 2.5deg); } }
+:root[data-playing="0"] .typo-inner.sway, :root[data-rmotion="1"] .typo-inner.sway { animation-play-state: paused; }

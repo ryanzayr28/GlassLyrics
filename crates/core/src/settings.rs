@@ -90,6 +90,10 @@ pub struct TypoLook {
     pub travel: f32,
     /// Faint trail behind a moving word.
     pub motion_blur: bool,
+    /// Slow sway: the lyrics tilt gently left, then right. Largest angle in degrees (0 = off).
+    pub sway: f32,
+    /// Seconds for one full left-and-right sway.
+    pub sway_seconds: f32,
     /// Delay between letters in the Letters layout, ms.
     pub letter_delay: u16,
     /// How the old line leaves: "fade" | "up" | "shrink" | "none".
@@ -133,6 +137,8 @@ impl Default for TypoLook {
             bounce: 0.35,
             travel: 1.0,
             motion_blur: true,
+            sway: 2.5,
+            sway_seconds: 9.0,
             letter_delay: 30,
             exit: "fade".into(),
             bg_style: "aurora".into(),
@@ -166,6 +172,8 @@ impl TypoLook {
         self.speed = clamp(self.speed, 0.5, 2.0, d.speed);
         self.bounce = clamp(self.bounce, 0.0, 1.0, d.bounce);
         self.travel = clamp(self.travel, 0.3, 2.0, d.travel);
+        self.sway = clamp(self.sway, 0.0, 8.0, d.sway);
+        self.sway_seconds = clamp(self.sway_seconds, 2.0, 24.0, d.sway_seconds);
         self.letter_delay = self.letter_delay.clamp(10, 80);
         self.exit = one_of(&self.exit, &["fade", "up", "shrink", "none"], &d.exit);
         self.bg_style = one_of(&self.bg_style, &["aurora", "waves", "album_blur", "solid"], &d.bg_style);
@@ -752,7 +760,7 @@ mod tests {
 
     #[test]
     fn typography_defaults_and_clamps() {
-        let mut s: Settings = serde_json::from_str(r#"{"appearance":{"modes":{},"typography":{"layout":"evil","tilt":99,"size":0,"weight":1,"highlight_count":9,"bg_fps":17,"bg_custom":"javascript:x","speed":-5,"exit":"up"}}}"#).unwrap();
+        let mut s: Settings = serde_json::from_str(r#"{"appearance":{"modes":{},"typography":{"layout":"evil","tilt":99,"size":0,"weight":1,"highlight_count":9,"bg_fps":17,"bg_custom":"javascript:x","speed":-5,"sway":50,"sway_seconds":0,"exit":"up"}}}"#).unwrap();
         s.sanitize();
         let t = &s.appearance.typography;
         assert_eq!(t.layout, "auto");
@@ -764,6 +772,8 @@ mod tests {
         assert_eq!(t.bg_custom, TypoLook::default().bg_custom);
         assert_eq!(t.speed, 0.5);
         assert_eq!(t.exit, "up");
+        assert_eq!(t.sway, 8.0);
+        assert_eq!(t.sway_seconds, 2.0);
         assert!(t.ripples && t.motion_blur);
     }
 

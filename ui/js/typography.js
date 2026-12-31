@@ -266,6 +266,9 @@ export class Typo {
     st.setProperty('--ttrack', `${L.letter_spacing}em`);
     st.setProperty('--ttext', L.text_color || '#fff');
     st.setProperty('--ttransform', L.uppercase ? 'uppercase' : 'none');
+    st.setProperty('--tsw', `${L.sway}deg`);
+    st.setProperty('--tswt', `${L.sway_seconds}s`);
+    st.setProperty('--tswon', L.sway > 0 ? 'running' : 'paused');
     st.setProperty('--tgrain', String(L.grain));
     st.setProperty('--tvig', String(L.vignette));
     const base = this.baseColor();
@@ -396,6 +399,9 @@ export class Typo {
     if (tilt) wrap.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
     const inner = document.createElement('div');
     inner.className = 'typo-inner';
+    // Sway: every line follows the same slow left-right swing, so the motion carries on smoothly from one line to the next.
+    if (L.sway > 0) inner.style.animationDelay = `${-((performance.now() - this.t0) / 1000) % L.sway_seconds}s`;
+    inner.classList.toggle('sway', L.sway > 0);
     wrap.append(inner);
     const build = { stack: this.lStack, slide: this.lSlide, zoom: this.lZoom, letters: this.lLetters, scatter: this.lScatter, flow: this.lFlow }[layout] || this.lStack;
     build.call(this, inner, ctx);

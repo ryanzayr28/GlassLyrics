@@ -458,6 +458,8 @@ function typographyAppearance(pv, a) {
         slider('Bounce', 0, 1, 0.05, T('bounce'), ST('bounce')),
         slider('Travel distance', 0.3, 2, 0.05, T('travel'), ST('travel'), '×'),
         toggle('Motion trail', 'A faint copy follows each word while it moves.', T('motion_blur'), ST('motion_blur')),
+        slider('Sway (tilts left, then right)', 0, 8, 0.5, T('sway'), ST('sway'), '°'),
+        slider('Sway: seconds per swing', 2, 24, 1, T('sway_seconds'), ST('sway_seconds'), ' s'),
         slider('Letter delay (Letters layout)', 10, 80, 2, T('letter_delay'), ST('letter_delay'), ' ms'),
         select('Old line leaves by', [['fade', 'Fading'], ['up', 'Rising and fading'], ['shrink', 'Shrinking'], ['none', 'Disappearing at once']], T('exit'), ST('exit')))),
     card('Moving background',
