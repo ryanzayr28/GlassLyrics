@@ -285,6 +285,17 @@ export class Typo {
     this.onOff = () => this.kick();
     window.addEventListener('lyrics-offset', this.onOff);
     this.words = [];
+    // The Graph layout and the title card are measured in pixels, so redraw them after a resize (e.g. entering full screen).
+    let rt = 0, last = '';
+    this.ro = new ResizeObserver(() => {
+      const k = `${this.stage.clientWidth}x${this.stage.clientHeight}`;
+      if (k === last) return;
+      const first = !last; last = k;
+      if (first) return;
+      clearTimeout(rt);
+      rt = setTimeout(() => { if (this.active && this.node && this.node.classList.contains('typo-graph')) this.rebuild(); }, 180);
+    });
+    this.ro.observe(this.stage);
   }
 
   get look() { return this.ctx().look; }
@@ -331,7 +342,7 @@ export class Typo {
     this.active = on;
     if (on) { this.applyLook(); this.kick(); this.startBg(true); } else { this.stopTimers(); this.clearStage(); }
   }
-  destroy() { this.setActive(false); document.removeEventListener('visibilitychange', this.onVis); window.removeEventListener('lyrics-offset', this.onOff); }
+  destroy() { this.ro.disconnect(); this.setActive(false); document.removeEventListener('visibilitychange', this.onVis); window.removeEventListener('lyrics-offset', this.onOff); }
   stopTimers() { clearTimeout(this.timer); this.timer = 0; clearTimeout(this.bgTimer); this.bgTimer = 0; }
 
   setUpdate(update) {

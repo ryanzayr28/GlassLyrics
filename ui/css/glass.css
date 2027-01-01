@@ -445,7 +445,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .mode-vinyl .mini, .mode-vinyl .mini-info { display: none !important; }
 .mode-vinyl .drag { inset: 0; height: auto; z-index: 0; }
 #btn-fs { display: none; }
-.mode-vinyl #btn-fs { display: inline-block; }
+.mode-vinyl #btn-fs, .mode-typo #btn-fs { display: inline-block; }
 
 /* lyric text follows the window size (script sets --wfit); long words may break rather than be cut off */
 .mode-lyrics .lv, .mode-full .lv, .mode-vinyl .lv { font-size: calc(var(--fs) * var(--wfit, 1)); }
